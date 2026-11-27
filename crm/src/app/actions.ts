@@ -373,14 +373,33 @@ export async function captureDemo(demoId: string): Promise<Result> {
 
 // ── Discovery ──────────────────────────────────────────────
 
-export async function runDiscovery(input: { city: string; sectors: string[]; limit: number; onlyWithoutWebsite: boolean }): Promise<{ ok: true; area: string; results: (DiscoveredBusiness & { duplicate: boolean })[] } | { ok: false; error: string }> {
+export async function runDiscovery(input: { city: string; sectors: string[]; limit: number; web: "all" | "none" | "with"; requirePhone: boolean; requireEmail: boolean; excludeChains: boolean; excludeDuplicates: boolean; keyword: string; radiusKm: number | null }): Promise<{ ok: true; area: string; results: (DiscoveredBusiness & { duplicate: boolean })[] } | { ok: false; error: string }> {
   try {
     const { db, user } = await ctx();
-    const p = z.object({ city: z.string().trim().min(2).max(120), sectors: z.array(z.string().max(40)).min(1).max(6), limit: z.number().int().min(1).max(200), onlyWithoutWebsite: z.boolean() }).parse(input);
-    const { results, area } = await discoverOsm({ city: p.city, sectorKeys: p.sectors, limit: p.limit, onlyWithoutWebsite: p.onlyWithoutWebsite });
+    const p = z
+      .object({
+        city: z.string().trim().min(2).max(120),
+        sectors: z.array(z.string().max(40)).min(1).max(6),
+        limit: z.number().int().min(1).max(200),
+        web: z.enum(["all", "none", "with"]),
+        requirePhone: z.boolean(),
+        requireEmail: z.boolean(),
+        excludeChains: z.boolean(),
+        excludeDuplicates: z.boolean(),
+        keyword: z.string().trim().max(60),
+        radiusKm: z.number().min(1).max(40).nullable(),
+      })
+      .parse(input);
+    // Duplicates are only known after the CRM check, so over-fetch when they are hidden.
+    const { results, area } = await discoverOsm({ city: p.city, sectorKeys: p.sectors, limit: p.excludeDuplicates ? p.limit * 2 : p.limit, web: p.web, requirePhone: p.requirePhone, requireEmail: p.requireEmail, excludeChains: p.excludeChains, keyword: p.keyword, radiusKm: p.radiusKm ?? undefined });
     const { findDuplicate } = await import("@/lib/companies");
     const out = [];
-    for (const r of results) out.push({ ...r, duplicate: !!(await findDuplicate(db, user.uid, { name: r.name, country: r.country, city: r.city, website: r.website, phone: r.phone })) });
+    for (const r of results) {
+      const duplicate = !!(await findDuplicate(db, user.uid, { name: r.name, country: r.country, city: r.city, website: r.website, phone: r.phone }));
+      if (duplicate && p.excludeDuplicates) continue;
+      out.push({ ...r, duplicate });
+      if (out.length >= p.limit) break;
+    }
     return { ok: true, area, results: out };
   } catch (e) {
     return fail(e) as { ok: false; error: string };

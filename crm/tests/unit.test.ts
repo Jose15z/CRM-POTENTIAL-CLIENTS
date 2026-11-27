@@ -175,3 +175,17 @@ describe("discovery sector balance", async () => {
     expect(out.map((o) => o.sectorKey)).toEqual(["clinic", "law", "clinic"]);
   });
 });
+
+describe("discovery filters", async () => {
+  const { passesFilters } = await import("@/lib/discovery/osm");
+  const b = { osmId: "n/1", name: "Clínica Dental Sonrisa", sectorKey: "clinic", category: "amenity=dentist", website: null, phone: "+34 600", email: null, address: null, city: "Madrid", country: "España", countryCode: "ES", lat: 0, lon: 0, sourceUrl: "" };
+  it("applies web, contact, chain and keyword filters", () => {
+    expect(passesFilters(b, {}, { web: "none" })).toBe(true);
+    expect(passesFilters(b, {}, { web: "with" })).toBe(false);
+    expect(passesFilters(b, {}, { requirePhone: true })).toBe(true);
+    expect(passesFilters(b, {}, { requireEmail: true })).toBe(false);
+    expect(passesFilters(b, { brand: "Vitaldent" }, { excludeChains: true })).toBe(false);
+    expect(passesFilters(b, {}, { keyword: "clinica dental" })).toBe(true);
+    expect(passesFilters(b, {}, { keyword: "abogados" })).toBe(false);
+  });
+});

@@ -224,12 +224,42 @@ export function interleaveBySector(elements: OsmEl[], sectorKeys: string[]): { e
   return out;
 }
 
-export async function discoverOsm(params: { city: string; sectorKeys: string[]; limit?: number; onlyWithoutWebsite?: boolean; budgetMs?: number }): Promise<{ results: DiscoveredBusiness[]; area: string }> {
+export type DiscoveryFilters = {
+  /** "none": only businesses without a website in OSM (best leads); "with": only with one (redesign leads). */
+  web?: "all" | "none" | "with";
+  requirePhone?: boolean;
+  requireEmail?: boolean;
+  /** Skip franchises/chains (OSM brand tags): they rarely buy their own website. */
+  excludeChains?: boolean;
+  /** Name must contain this text (accent- and case-insensitive). */
+  keyword?: string;
+  /** Search only this many km around the city centre (single-city searches). */
+  radiusKm?: number;
+};
+
+const fold = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+export function passesFilters(b: DiscoveredBusiness, tags: Record<string, string>, f: DiscoveryFilters): boolean {
+  if (f.web === "none" && b.website) return false;
+  if (f.web === "with" && !b.website) return false;
+  if (f.requirePhone && !b.phone) return false;
+  if (f.requireEmail && !b.email) return false;
+  if (f.excludeChains && (tags.brand || tags["brand:wikidata"] || tags["brand:wikipedia"])) return false;
+  if (f.keyword?.trim() && !fold(b.name).includes(fold(f.keyword.trim()))) return false;
+  return true;
+}
+
+export async function discoverOsm(params: { city: string; sectorKeys: string[]; limit?: number; onlyWithoutWebsite?: boolean; budgetMs?: number } & DiscoveryFilters): Promise<{ results: DiscoveredBusiness[]; area: string }> {
   const geo = await geocodeCity(params.city);
   const filters = params.sectorKeys.flatMap((k) => SECTOR_BY_KEY.get(k)?.osm ?? []);
   if (!filters.length) throw new Error("Los sectores elegidos no tienen etiquetas OSM.");
   const limit = params.limit ?? 100;
-  const boxes = searchBoxes(geo);
+  const f: DiscoveryFilters = { ...params, web: params.web ?? (params.onlyWithoutWebsite ? "none" : "all") };
+  let boxes = searchBoxes(geo);
+  if (f.radiusKm && boxes.length === 1) boxes = [{ label: boxes[0].label, bbox: cityBox({ name: "", lat: geo.lat, lon: geo.lon }, Math.min(f.radiusKm, 40) / 111) }];
+  // Strict filters discard most raw results, so ask OSM for more.
+  const strict = (f.web !== "all" ? 1 : 0) + (f.requirePhone ? 1 : 0) + (f.requireEmail ? 2 : 0) + (f.keyword?.trim() ? 2 : 0) + (f.excludeChains ? 0.5 : 0);
+  const headroom = Math.min(8, 2 + strict * 1.5);
   const deadline = Date.now() + (params.budgetMs ?? 45_000);
   const out: DiscoveredBusiness[] = [];
   const seen = new Set<string>();
@@ -243,7 +273,7 @@ export async function discoverOsm(params: { city: string; sectorKeys: string[]; 
     const want = boxes.length > 1 ? Math.ceil((limit - out.length) / Math.max(1, Math.min(3, boxes.length - searched.length))) : limit;
     let elements: OsmEl[];
     try {
-      const r = await fetchElements(box.bbox, filters, want * (params.onlyWithoutWebsite ? 4 : 2), deadline);
+      const r = await fetchElements(box.bbox, filters, Math.ceil(want * headroom), deadline);
       elements = r.elements;
       if (r.via === "nominatim") usedFallback = true;
     } catch (e) {
@@ -260,7 +290,7 @@ export async function discoverOsm(params: { city: string; sectorKeys: string[]; 
       const key = b.name.toLowerCase();
       if (seen.has(key)) continue; // branches of the same name count once
       seen.add(key);
-      if (params.onlyWithoutWebsite && b.website) continue;
+      if (!passesFilters(b, el.tags ?? {}, f)) continue;
       out.push(b);
       taken++;
       if (out.length >= limit || taken >= want) break;
