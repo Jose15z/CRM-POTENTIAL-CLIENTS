@@ -30,3 +30,4 @@ node_modules/
 /crm/public/legacy-captures/
 # Generated locally by Graphify (regenerate with: graphify update .)
 /graphify-out/
+.vercel
