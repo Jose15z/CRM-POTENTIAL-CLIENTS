@@ -39,7 +39,7 @@ export function DiscoverForm({ sectors }: { sectors: { key: string; label: strin
       <div className="card grid gap-3 p-4 md:grid-cols-[1fr_auto]">
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-            <div><label className="label" htmlFor="city">Ciudad y país</label><input id="city" className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="p. ej. Austin, Texas · Lisboa, Portugal · Dubai" /></div>
+            <div><label className="label" htmlFor="city">Ciudad y país</label><input id="city" className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="p. ej. Múnich, Alemania · Lisboa · Dubai · o un país: Alemania" /></div>
             <div><label className="label" htmlFor="limit">Máximo</label><input id="limit" type="number" min={1} max={200} className="input" value={limit} onChange={(e) => setLimit(Number(e.target.value))} /></div>
           </div>
           <fieldset>
@@ -53,6 +53,7 @@ export function DiscoverForm({ sectors }: { sectors: { key: string; label: strin
         </div>
         <div className="flex items-end"><button className="btn-primary w-full justify-center md:w-auto" disabled={pending || city.trim().length < 2 || !chosen.length} onClick={search}>{pending && !results ? "Buscando…" : "Buscar"}</button></div>
       </div>
+      {pending && !results && <p role="status" className="text-[13px] text-muted">Consultando OpenStreetMap… Si buscas un país entero se recorren sus ciudades principales; puede tardar hasta un minuto.</p>}
       {msg && <p role="status" className={`text-[13px] ${msg.ok ? "text-good" : "text-bad"}`}>{msg.text}</p>}
       {results && (
         <section className="card">

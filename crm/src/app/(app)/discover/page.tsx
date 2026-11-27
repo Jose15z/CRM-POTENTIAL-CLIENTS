@@ -3,6 +3,9 @@ import { Compass } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { DiscoverForm } from "@/components/discover-form";
 import { SECTORS } from "@/lib/scoring/sectors";
+
+// Country searches query several cities in turn.
+export const maxDuration = 60;
 import { MARKETS } from "@/lib/scoring/markets";
 
 export default async function DiscoverPage() {

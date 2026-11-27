@@ -147,3 +147,22 @@ describe("demos", () => {
     expect(verifyPreviewKey("tokentokentoken123", previewKey("tokentokentoken123", -10))).toBe(false);
   });
 });
+
+describe("discovery search areas", async () => {
+  const { searchBoxes, buildOverpassQuery } = await import("@/lib/discovery/osm");
+  const base = { lat: 0, lon: 0, country: "", display: "X", countryCode: "" };
+  it("splits a country into its main cities", () => {
+    const boxes = searchBoxes({ ...base, bbox: [47.27, 5.87, 55.1, 15.04], kind: "country", countryCode: "DE", display: "Deutschland" });
+    expect(boxes[0].label).toBe("Berlin");
+    expect(boxes.every((b) => b.bbox[2] - b.bbox[0] < 0.3)).toBe(true);
+  });
+  it("keeps a city as one box and rejects unknown huge areas", () => {
+    expect(searchBoxes({ ...base, bbox: [6.15, -75.63, 6.3, -75.5], kind: "city" })).toHaveLength(1);
+    expect(() => searchBoxes({ ...base, bbox: [0, 0, 10, 10], kind: "country", countryCode: "ZZ" })).toThrow(/demasiado grande/);
+  });
+  it("groups tag values per key", () => {
+    const q = buildOverpassQuery([1, 2, 3, 4], ["amenity=dentist", "amenity=clinic", "office=lawyer"], 10);
+    expect(q).toContain('nwr["amenity"~"^(dentist|clinic)$"]');
+    expect(q).toContain('nwr["office"="lawyer"]');
+  });
+});
