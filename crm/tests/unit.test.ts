@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sectorFor, sectorSqlCase, mapOvertureRow, cleanUrl } from "@/lib/discovery/overture";
 import { dedupeKey, domainOf, normalizeName, normalizePhone } from "@/lib/dedupe";
 import { isAllowedByRobots, analyzeHtml, isPrivateHost } from "@/lib/analysis/site-audit";
 import { sign, verify } from "@/lib/sellbird/signature";
@@ -217,5 +218,26 @@ describe("contact extraction", async () => {
     expect(merged.some((c) => c.kind === "whatsapp" && c.phone === "+34600000000")).toBe(true);
     expect(merged.every((c) => c.sourceUrl === "https://clinica.example.es/equipo")).toBe(true);
     expect(people.some((p) => /Clínica|Madrid/.test(p.name ?? ""))).toBe(false);
+  });
+});
+
+describe("overture", () => {
+  it("maps taxonomy hierarchy to CRM sectors in priority order", () => {
+    expect(sectorFor(["health_care", "outpatient_care_facility", "dental_clinic"])).toBe("clinic");
+    expect(sectorFor(["services_and_business", "b2b_service", "manufacturer", "furniture_manufacturer"])).toBe("industrial");
+    expect(sectorFor(["services_and_business", "legal_service", "attorney_or_law_firm"])).toBe("law");
+    expect(sectorFor(["food_and_drink", "restaurant"], ["clinic", "law"])).toBeNull();
+    expect(sectorFor(null)).toBeNull();
+  });
+  it("builds a SQL CASE only for the wanted sectors", () => {
+    const sql = sectorSqlCase(["law"]);
+    expect(sql).toContain("'legal_service'");
+    expect(sql).not.toContain("dental_clinic");
+  });
+  it("maps a row and strips tracking parameters", () => {
+    const p = mapOvertureRow({ id: "x1", name: " Clínica Sol ", sector: "clinic", category: "dental_clinic", confidence: 0.91234, websites: ["https://sol.es/?utm_source=gmb&x=1"], phones: ["+34911111111"], emails: ["INFO@sol.es"], socials: ["https://www.facebook.com/sol"], freeform: "Calle Mayor 1", locality: "Madrid", postcode: "28013", region: "ES-MD", country: "es", lat: 40.4, lon: -3.7, datasets: ["meta", "Overture", "meta"] });
+    expect(p).toMatchObject({ name: "Clínica Sol", website: "https://sol.es/?x=1", email: "info@sol.es", facebook: "https://www.facebook.com/sol", countryCode: "ES", address: "Calle Mayor 1, 28013, Madrid", confidence: 0.912, datasets: ["meta"] });
+    expect(cleanUrl("not a url")).toBeNull();
+    expect(mapOvertureRow({ id: "x", name: null, sector: "clinic" } as never)).toBeNull();
   });
 });

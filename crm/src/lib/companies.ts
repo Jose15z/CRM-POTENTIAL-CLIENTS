@@ -18,12 +18,16 @@ export type FactInput = {
   observedAt?: Date;
 };
 
-/** Find a likely duplicate by dedupe key, domain or phone. */
-export async function findDuplicate(db: DB, ownerId: string, c: { name: string; country?: string | null; city?: string | null; website?: string | null; phone?: string | null }) {
+/**
+ * Find a likely duplicate by dedupe key, domain or phone. With `matchName`, also the
+ * same name in the same city even when one side has a website and the other not.
+ */
+export async function findDuplicate(db: DB, ownerId: string, c: { name: string; country?: string | null; city?: string | null; website?: string | null; phone?: string | null }, matchName = false) {
   const key = dedupeKey(c);
   const domain = domainOf(c.website);
   const phone = normalizePhone(c.phone);
   const conds = [eq(schema.companies.dedupeKey, key)];
+  if (matchName && domain) conds.push(eq(schema.companies.dedupeKey, dedupeKey({ ...c, website: null })));
   if (domain) conds.push(eq(schema.companies.domain, domain));
   if (phone) conds.push(eq(schema.companies.phone, phone));
   const [hit] = await db
@@ -42,7 +46,7 @@ export async function upsertCompany(
   db: DB,
   ownerId: string,
   data: Omit<CompanyInsert, "ownerId" | "dedupeKey"> & { name: string },
-  opts: { overwrite?: boolean; facts?: FactInput[] } = {},
+  opts: { overwrite?: boolean; facts?: FactInput[]; matchName?: boolean } = {},
 ): Promise<{ company: Company; created: boolean }> {
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(data)) if (v !== undefined && v !== null && v !== "") clean[k] = v;
@@ -55,7 +59,7 @@ export async function upsertCompany(
     if (!data.language) clean.language = market.language;
   }
 
-  const existing = await findDuplicate(db, ownerId, { ...data, phone: data.phone ?? null });
+  const existing = await findDuplicate(db, ownerId, { ...data, phone: data.phone ?? null }, opts.matchName);
   let company: Company;
   let created = false;
   if (existing) {

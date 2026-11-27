@@ -76,6 +76,16 @@ CRM_URL=https://tu-crm.vercel.app npm run bridge   # bucle cada 10 min; --once p
 
 **Licencia:** el CRM no incluye ni modifica código de Sellbird. Se comunica con él como un programa separado (lectura de su base de datos, su CLI y sus webhooks). Si modificas Sellbird y lo ofreces a terceros por red, la AGPL-3.0 te obliga a publicar el código fuente de esa versión modificada.
 
+## Overture Maps (negocios adicionales a OSM, gratis)
+
+[Overture Maps](https://overturemaps.org) publica cada mes datos abiertos de negocios (Meta, Microsoft, Foursquare, OSM y otros) con web, teléfono, redes y un índice de confianza. No necesita clave ni cuenta. La consulta corre en tu equipo con DuckDB (lee solo la zona pedida) y el archivo se sube en **Ajustes → Importar desde Overture Maps**:
+
+```bash
+npx tsx bridge/overture-export.ts --city Madrid --sectors clinic,law --min-confidence 0.7 --out madrid.json
+```
+
+Excluye negocios cerrados y cadenas. Al importar, una empresa que ya existe (misma web, mismo teléfono, o mismo nombre en la misma ciudad) solo recibe los campos que tenía vacíos; cada empresa guarda la fuente y la confianza como un dato con enlace. Atribución: © Overture Maps Foundation · © OpenStreetMap contributors (CDLA-Permissive-2.0 / ODbL).
+
 ## IA (opcional, con control de gasto)
 
 `ANTHROPIC_API_KEY` + `AI_MONTHLY_BUDGET_USD` > 0 habilitan "Propuesta con IA" (modelo `claude-opus-5-5`, esfuerzo bajo, salida estructurada). Incluye caché por contenido, registro de tokens y coste en `/settings`, bloqueo al agotar el presupuesto, reintentos controlados por el SDK, y el texto de webs y correos se aísla como dato no confiable. Sin clave se usan plantillas deterministas sin coste. El análisis web, el scoring, la deduplicación y el descubrimiento no usan IA.

@@ -13,6 +13,8 @@ import { generateOutreach, sendEmail, markSent, canSend } from "@/lib/outreach/s
 import { createDemo, screenshotDemo } from "@/lib/demos/service";
 import { discoverOsm, type DiscoveredBusiness } from "@/lib/discovery/osm";
 import { optOut, SyncBatch, applySyncBatch } from "@/lib/sellbird/sync";
+import { OverturePlace } from "@/lib/discovery/overture";
+import { applyOverturePlaces } from "@/lib/discovery/overture-import";
 import { createHash } from "node:crypto";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -491,6 +493,40 @@ export async function importSellbirdFile(raw: string): Promise<Result> {
     revalidatePath("/");
     revalidatePath("/prospects");
     return { ok: true, message: `Importado: ${stats.companies} empresas, ${stats.contacts} contactos, ${stats.signals} señales.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ── Overture Maps file import ──────────────────────────────
+
+/**
+ * One chunk of an Overture export (the client splits the file so each call fits the
+ * serverless time limit). Merges into existing companies — by domain, phone, or same
+ * name in the same city — and only fills fields that are empty; never overwrites.
+ */
+export async function importOvertureChunk(input: { release: string; area: string; places: OverturePlace[] }): Promise<{ ok: true; created: number; merged: number } | { ok: false; error: string }> {
+  try {
+    const { db, user } = await ctx();
+    if (user.role !== "owner") throw new Error("Solo el propietario puede importar datos de Overture.");
+    const p = z.object({ release: z.string().max(40), area: z.string().max(200), places: z.array(OverturePlace).max(100) }).parse(input);
+    const { created, merged } = await applyOverturePlaces(db, user.uid, p.release, p.places);
+    revalidatePath("/prospects");
+    return { ok: true, created, merged };
+  } catch (e) {
+    return fail(e) as { ok: false; error: string };
+  }
+}
+
+/** Audit entry once the whole file went through. */
+export async function finishOvertureImport(input: { batchId: string; release: string; area: string; created: number; merged: number }): Promise<Result> {
+  try {
+    const { db, user } = await ctx();
+    if (user.role !== "owner") throw new Error("Solo el propietario puede importar datos de Overture.");
+    const p = z.object({ batchId: z.string().max(80), release: z.string().max(40), area: z.string().max(200), created: z.number().int(), merged: z.number().int() }).parse(input);
+    await db.insert(schema.auditLog).values({ actor: user.email, action: "overture_import", meta: p });
+    revalidatePath("/");
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

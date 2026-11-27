@@ -1,6 +1,8 @@
 /* eslint-disable react-hooks/purity -- server component: renders once per request */
+export const maxDuration = 60;
 import { desc, eq, sql } from "drizzle-orm";
 import { SellbirdImport } from "@/components/sellbird-import";
+import { OvertureImport } from "@/components/overture-import";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { Settings } from "lucide-react";
@@ -37,6 +39,9 @@ export default async function SettingsPage() {
           </ul>
           <SellbirdImport />
           {commands.length > 0 && <table className="mt-3 w-full text-[13px]"><thead className="text-left text-xs text-muted"><tr><th className="font-medium">Comando</th><th className="font-medium">Estado</th><th className="font-medium">Creado</th></tr></thead><tbody className="divide-y divide-line">{commands.map((c) => <tr key={c.id}><td className="py-1.5">{c.type}</td><td>{c.status}</td><td className="text-muted">{relDate(c.createdAt)}</td></tr>)}</tbody></table>}
+        </Panel>
+        <Panel title="Importar desde Overture Maps">
+          <OvertureImport />
         </Panel>
         <Panel title="Inteligencia artificial">
           <ul className="divide-y divide-line">
