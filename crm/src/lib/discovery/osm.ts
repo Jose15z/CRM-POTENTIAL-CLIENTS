@@ -10,7 +10,7 @@ import { MAJOR_CITIES, cityBox } from "./cities";
 const UA = process.env.OSM_USER_AGENT || "ProspectCRM/1.0 (self-hosted business directory research)";
 const OVERPASS = process.env.OVERPASS_URL
   ? [process.env.OVERPASS_URL]
-  : ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  : ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 const NOMINATIM = process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org";
 
 export type DiscoveredBusiness = {
@@ -34,17 +34,20 @@ type Geo = { bbox: [number, number, number, number]; lat: number; lon: number; k
 const geoCache = new Map<string, Geo>();
 let lastNominatim = 0;
 
-export async function geocodeCity(query: string): Promise<Geo> {
-  const key = query.trim().toLowerCase();
-  if (geoCache.has(key)) return geoCache.get(key)!;
+/** Nominatim usage policy: at most one request per second. */
+async function nominatim(path: string): Promise<Response> {
   const wait = 1100 - (Date.now() - lastNominatim);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastNominatim = Date.now();
-  const res = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=1&addressdetails=1&q=${encodeURIComponent(query)}`, {
-    headers: { "user-agent": UA, "accept-language": "es,en" },
-    signal: AbortSignal.timeout(15_000),
-  });
+  const res = await fetch(`${NOMINATIM}${path}`, { headers: { "user-agent": UA, "accept-language": "es,en" }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+  return res;
+}
+
+export async function geocodeCity(query: string): Promise<Geo> {
+  const key = query.trim().toLowerCase();
+  if (geoCache.has(key)) return geoCache.get(key)!;
+  const res = await nominatim(`/search?format=jsonv2&limit=1&addressdetails=1&q=${encodeURIComponent(query)}`);
   const [hit] = (await res.json()) as { boundingbox: string[]; lat: string; lon: string; addresstype?: string; display_name: string; address?: { country?: string; country_code?: string } }[];
   if (!hit) throw new Error(`No se encontró el lugar "${query}"`);
   const [s, n, w, e] = hit.boundingbox.map(Number);
@@ -118,38 +121,107 @@ export function searchBoxes(geo: Geo): { label: string; bbox: [number, number, n
   return [{ label: geo.display.split(",")[0], bbox: cityBox({ name: "", lat: geo.lat, lon: geo.lon }, MAX_SPAN / 2) }];
 }
 
-let preferredMirror = 0;
+/** When every mirror failed recently, skip Overpass for a while and go straight to Nominatim. */
+let overpassDownUntil = 0;
 
-async function overpass(query: string, deadline: number): Promise<OsmEl[]> {
+/** Asks all mirrors at once and keeps the first good answer (public mirrors are often overloaded). */
+async function overpass(query: string, timeoutMs: number): Promise<OsmEl[]> {
+  const ctrl = new AbortController();
   const errors: string[] = [];
-  for (let i = 0; i < OVERPASS.length; i++) {
-    const idx = (preferredMirror + i) % OVERPASS.length;
-    const endpoint = OVERPASS[idx];
-    const left = deadline - Date.now();
-    if (left < 3000) break;
+  const attempts = OVERPASS.map(async (endpoint) => {
+    const host = new URL(endpoint).host;
     try {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "user-agent": UA, accept: "application/json, */*", "content-type": "application/x-www-form-urlencoded" },
         body: `data=${encodeURIComponent(query)}`,
-        signal: AbortSignal.timeout(Math.min(25_000, left)),
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(timeoutMs)]),
       });
-      if (!res.ok) {
-        errors.push(`${new URL(endpoint).host} ${res.status}`);
-        continue; // busy mirror: try the next one
-      }
+      if (!res.ok) throw new Error(`${res.status}`);
       const json = (await res.json()) as { elements?: OsmEl[]; remark?: string };
-      if (!json.elements?.length && json.remark?.includes("timed out")) {
-        errors.push(`${new URL(endpoint).host} timeout`);
-        continue;
-      }
-      preferredMirror = idx;
+      if (!json.elements?.length && json.remark?.includes("timed out")) throw new Error("timeout");
       return json.elements ?? [];
     } catch (e) {
-      errors.push(`${new URL(endpoint).host} ${(e as Error).name === "TimeoutError" ? "timeout" : (e as Error).message}`);
+      const err = e as Error;
+      errors.push(`${host} ${err.name === "TimeoutError" ? "timeout" : err.message}`);
+      throw err;
+    }
+  });
+  try {
+    const elements = await Promise.any(attempts);
+    ctrl.abort(); // cancel the slower mirrors
+    return elements;
+  } catch {
+    throw new Error(`Overpass no disponible (${errors.join("; ")})`);
+  }
+}
+
+type NominatimHit = {
+  osm_type: string;
+  osm_id: number;
+  lat: string;
+  lon: string;
+  name?: string;
+  category: string;
+  type: string;
+  extratags?: Record<string, string> | null;
+  address?: Record<string, string>;
+};
+
+/** Fallback: Nominatim answers "[key=value]" POI searches inside a bounded box (≤50 per tag, 1 req/s). */
+async function nominatimPois(bbox: [number, number, number, number], tagFilters: string[], deadline: number): Promise<OsmEl[]> {
+  const [s, w, n, e] = bbox;
+  const out: OsmEl[] = [];
+  let ok = 0;
+  for (const f of tagFilters) {
+    if (deadline - Date.now() < 2500) break;
+    try {
+      const res = await nominatim(`/search?format=jsonv2&q=${encodeURIComponent(`[${f}]`)}&viewbox=${w},${n},${e},${s}&bounded=1&extratags=1&addressdetails=1&limit=50`);
+      const hits = (await res.json()) as NominatimHit[];
+      ok++;
+      for (const h of hits) {
+        if (!h.name) continue;
+        const a = h.address ?? {};
+        const tags: Record<string, string> = { ...(h.extratags ?? {}), name: h.name, [h.category]: h.type };
+        if (a.road) tags["addr:street"] = a.road;
+        if (a.house_number) tags["addr:housenumber"] = a.house_number;
+        if (a.postcode) tags["addr:postcode"] = a.postcode;
+        const city = a.city || a.town || a.village;
+        if (city) tags["addr:city"] = city;
+        out.push({ type: h.osm_type, id: h.osm_id, lat: Number(h.lat), lon: Number(h.lon), tags });
+      }
+    } catch {
+      /* one tag failing should not lose the others */
     }
   }
-  throw new Error(`Overpass no disponible (${errors.join("; ") || "sin tiempo"}). Inténtalo de nuevo en un minuto.`);
+  if (!ok) throw new Error("OpenStreetMap no responde (Overpass y Nominatim). Inténtalo de nuevo en unos minutos.");
+  return out;
+}
+
+/** Overpass first (complete data); Nominatim when every Overpass mirror is down. */
+async function fetchElements(bbox: [number, number, number, number], filters: string[], limit: number, deadline: number): Promise<{ elements: OsmEl[]; via: "overpass" | "nominatim" }> {
+  if (Date.now() > overpassDownUntil) {
+    try {
+      return { elements: await overpass(buildOverpassQuery(bbox, filters, limit), Math.min(15_000, deadline - Date.now() - 2000)), via: "overpass" };
+    } catch {
+      overpassDownUntil = Date.now() + 120_000;
+    }
+  }
+  return { elements: await nominatimPois(bbox, filters, deadline), via: "nominatim" };
+}
+
+/** Round-robin across the chosen sectors so one busy sector cannot fill the whole result list. */
+export function interleaveBySector(elements: OsmEl[], sectorKeys: string[]): { el: OsmEl; sectorKey: string }[] {
+  const buckets = new Map<string, OsmEl[]>(sectorKeys.map((k) => [k, []]));
+  for (const el of elements) {
+    const tags = el.tags ?? {};
+    const key = sectorKeys.find((k) => (SECTOR_BY_KEY.get(k)?.osm ?? []).some((f) => { const [a, b] = f.split("="); return tags[a] === b; })) ?? sectorKeys[0];
+    buckets.get(key)!.push(el);
+  }
+  const lists = [...buckets].filter(([, l]) => l.length);
+  const out: { el: OsmEl; sectorKey: string }[] = [];
+  for (let i = 0; lists.some(([, l]) => i < l.length); i++) for (const [k, l] of lists) if (i < l.length) out.push({ el: l[i], sectorKey: k });
+  return out;
 }
 
 export async function discoverOsm(params: { city: string; sectorKeys: string[]; limit?: number; onlyWithoutWebsite?: boolean; budgetMs?: number }): Promise<{ results: DiscoveredBusiness[]; area: string }> {
@@ -163,6 +235,7 @@ export async function discoverOsm(params: { city: string; sectorKeys: string[]; 
   const seen = new Set<string>();
   const searched: string[] = [];
   let lastError: Error | null = null;
+  let usedFallback = false;
 
   for (const box of boxes) {
     if (out.length >= limit || deadline - Date.now() < 3000) break;
@@ -170,7 +243,9 @@ export async function discoverOsm(params: { city: string; sectorKeys: string[]; 
     const want = boxes.length > 1 ? Math.ceil((limit - out.length) / Math.max(1, Math.min(3, boxes.length - searched.length))) : limit;
     let elements: OsmEl[];
     try {
-      elements = await overpass(buildOverpassQuery(box.bbox, filters, want * (params.onlyWithoutWebsite ? 4 : 2)), deadline);
+      const r = await fetchElements(box.bbox, filters, want * (params.onlyWithoutWebsite ? 4 : 2), deadline);
+      elements = r.elements;
+      if (r.via === "nominatim") usedFallback = true;
     } catch (e) {
       lastError = e as Error;
       if (boxes.length === 1) throw e;
@@ -179,10 +254,7 @@ export async function discoverOsm(params: { city: string; sectorKeys: string[]; 
     searched.push(box.label);
     const cityName = boxes.length > 1 ? box.label : params.city.split(",")[0].trim();
     let taken = 0;
-    for (const el of elements) {
-      const tags = el.tags ?? {};
-      const sectorKey =
-        params.sectorKeys.find((k) => (SECTOR_BY_KEY.get(k)?.osm ?? []).some((f) => { const [a, b] = f.split("="); return tags[a] === b; })) ?? params.sectorKeys[0];
+    for (const { el, sectorKey } of interleaveBySector(elements, params.sectorKeys)) {
       const b = mapElement(el, sectorKey, geo, cityName);
       if (!b) continue;
       const key = b.name.toLowerCase();
@@ -195,6 +267,7 @@ export async function discoverOsm(params: { city: string; sectorKeys: string[]; 
     }
   }
   if (!searched.length && lastError) throw lastError;
-  const area = boxes.length > 1 ? `${geo.display} · ciudades: ${searched.join(", ")}` : geo.display;
+  let area = boxes.length > 1 ? `${geo.display} · ciudades: ${searched.join(", ")}` : geo.display;
+  if (usedFallback) area += " · vía Nominatim (Overpass saturado; resultados parciales)";
   return { results: out, area };
 }

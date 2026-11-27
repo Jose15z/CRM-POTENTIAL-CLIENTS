@@ -166,3 +166,12 @@ describe("discovery search areas", async () => {
     expect(q).toContain('nwr["office"="lawyer"]');
   });
 });
+
+describe("discovery sector balance", async () => {
+  const { interleaveBySector } = await import("@/lib/discovery/osm");
+  it("alternates sectors instead of letting the first fill the list", () => {
+    const el = (id: number, k: string, v: string) => ({ type: "node", id, lat: 0, lon: 0, tags: { name: `n${id}`, [k]: v } });
+    const out = interleaveBySector([el(1, "amenity", "dentist"), el(2, "amenity", "dentist"), el(3, "office", "lawyer")], ["clinic", "law"]);
+    expect(out.map((o) => o.sectorKey)).toEqual(["clinic", "law", "clinic"]);
+  });
+});
