@@ -1,0 +1,32 @@
+# Upstream Sellbird keeps its own repository (AGPL-3.0, unmodified clone)
+/engines/
+
+# Heavy / generated artifacts
+/capturas.zip
+/capturas/
+/outputs/
+.DS_Store
+
+# Secrets and local data
+.env*
+!.env.example
+.data/
+node_modules/
+.next/
+*.tsbuildinfo
+/investigacion/global-2026-11-23/.build/
+/graphify-out/cache/
+
+# Real business research, contacts and outreach history: kept local only (public repo)
+/investigacion/
+/negocios.csv
+/research.json
+/entrega.json
+/concepts.txt
+/index.html
+/demos/
+/crm/content/legacy-demos/
+/crm/public/legacy-demos/
+/crm/public/legacy-captures/
+# Generated locally by Graphify (regenerate with: graphify update .)
+/graphify-out/

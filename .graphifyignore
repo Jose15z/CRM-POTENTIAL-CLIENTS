@@ -1,0 +1,13 @@
+capturas/
+capturas.zip
+outputs/
+**/images/
+.next/
+node_modules/
+**/node_modules/
+engines/
+crm/public/
+crm/content/
+crm/.data/
+crm/drizzle/meta/
+graphify-out/

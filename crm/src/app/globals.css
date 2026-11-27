@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --bg: #fbfbfa;
+  --panel: #ffffff;
+  --sunken: #f4f4f2;
+  --line: #e7e6e2;
+  --line-strong: #d6d4ce;
+  --fg: #1c1c1a;
+  --muted: #6b6a65;
+  --faint: #9a9892;
+  --accent: #3b5bdb;
+  --accent-soft: #eef1fd;
+  --good: #1f8a4c;
+  --good-soft: #e8f5ec;
+  --warn: #b35c00;
+  --warn-soft: #fdf1e3;
+  --bad: #c92a2a;
+  --bad-soft: #fdecec;
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111110;
+    --panel: #181817;
+    --sunken: #1f1f1d;
+    --line: #2a2a28;
+    --line-strong: #3a3a37;
+    --fg: #ecebe7;
+    --muted: #a3a19b;
+    --faint: #75736e;
+    --accent: #7c95f5;
+    --accent-soft: #1d2340;
+    --good: #51cf86;
+    --good-soft: #13281c;
+    --warn: #f0a04b;
+    --warn-soft: #2d2112;
+    --bad: #ff7b7b;
+    --bad-soft: #321616;
+    --chart-1: #3987e5;
+    --chart-2: #d95926;
+    --chart-3: #199e70;
+    --chart-4: #c98500;
+    --chart-5: #d55181;
+    --chart-6: #0ca30c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111110;
+  --panel: #181817;
+  --sunken: #1f1f1d;
+  --line: #2a2a28;
+  --line-strong: #3a3a37;
+  --fg: #ecebe7;
+  --muted: #a3a19b;
+  --faint: #75736e;
+  --accent: #7c95f5;
+  --accent-soft: #1d2340;
+  --good: #51cf86;
+  --good-soft: #13281c;
+  --warn: #f0a04b;
+  --warn-soft: #2d2112;
+  --bad: #ff7b7b;
+  --bad-soft: #321616;
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #0ca30c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-stack), ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+::selection {
+  background: var(--accent-soft);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Reusable primitives */
+.btn {
+  @apply inline-flex items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 py-1.5 text-[13px] font-medium text-fg transition-colors hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50;
+}
+.btn-primary {
+  @apply inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50;
+}
+.btn-danger {
+  @apply inline-flex items-center gap-1.5 rounded-md border border-bad/30 bg-bad-soft px-2.5 py-1.5 text-[13px] font-medium text-bad hover:opacity-90;
+}
+.input {
+  @apply w-full rounded-md border border-line bg-panel px-2.5 py-1.5 text-[13px] text-fg placeholder:text-faint focus:border-accent focus:outline-none;
+}
+.label {
+  @apply mb-1 block text-xs font-medium text-muted;
+}
+.card {
+  @apply rounded-lg border border-line bg-panel;
+}
+.chip {
+  @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap;
+}
+.h-page {
+  @apply text-lg font-semibold tracking-tight;
+}
+.section-title {
+  @apply text-[13px] font-semibold text-fg;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-in {
+  animation: fade-in 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fade-in {
+    animation: none;
+  }
+}
