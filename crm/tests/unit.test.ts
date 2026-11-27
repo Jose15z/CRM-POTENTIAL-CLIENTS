@@ -199,3 +199,23 @@ describe("sellbird locations", async () => {
     expect(parseLocation("")).toEqual({});
   });
 });
+
+describe("contact extraction", async () => {
+  const { extractContacts, mergeContacts } = await import("@/lib/analysis/contacts");
+  const html = `<html><body>
+    <script type="application/ld+json">{"@type":"Dentist","telephone":"+34 910 000 000","founder":{"@type":"Person","name":"Laura Gómez Ruiz","jobTitle":"Directora médica"}}</script>
+    <h2>Nuestro equipo</h2><p>Dr. Carlos Martín Sanz, odontólogo</p><p>Gerente: Ana Torres</p>
+    <a href="mailto:info@clinica.example.es">Escríbenos</a> <p>lgomez@clinica.example.es</p> <p>citas [at] clinica.example.es</p>
+    <a href="https://wa.me/34600000000">WhatsApp</a> <p>Clínica Dental Madrid, todos los derechos reservados</p></body></html>`;
+  it("finds people, emails, phones and WhatsApp with their source page", () => {
+    const merged = mergeContacts(extractContacts(html, "https://clinica.example.es/equipo"));
+    const people = merged.filter((c) => c.kind === "person");
+    expect(people.map((p) => p.name)).toEqual(expect.arrayContaining(["Laura Gómez Ruiz", "Dr. Carlos Martín Sanz", "Ana Torres"]));
+    expect(people.find((p) => p.name === "Laura Gómez Ruiz")?.email).toBe("lgomez@clinica.example.es");
+    expect(merged.some((c) => c.email === "info@clinica.example.es")).toBe(true);
+    expect(merged.some((c) => c.email === "citas@clinica.example.es")).toBe(true);
+    expect(merged.some((c) => c.kind === "whatsapp" && c.phone === "+34600000000")).toBe(true);
+    expect(merged.every((c) => c.sourceUrl === "https://clinica.example.es/equipo")).toBe(true);
+    expect(people.some((p) => /Clínica|Madrid/.test(p.name ?? ""))).toBe(false);
+  });
+});

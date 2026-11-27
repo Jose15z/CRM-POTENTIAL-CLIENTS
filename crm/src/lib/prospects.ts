@@ -87,3 +87,19 @@ export async function countUnaudited(db: DB, ownerId: string): Promise<number> {
     .where(and(eq(schema.companies.ownerId, ownerId), isNotNull(schema.companies.website), notExists(db.select({ x: schema.siteAudits.id }).from(schema.siteAudits).where(eq(schema.siteAudits.companyId, schema.companies.id)))));
   return n;
 }
+
+/** Companies with a website whose pages were never searched for contacts. */
+export async function countContactPending(db: DB, ownerId: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.companies)
+    .where(
+      and(
+        eq(schema.companies.ownerId, ownerId),
+        isNotNull(schema.companies.website),
+        eq(schema.companies.doNotContact, false),
+        notExists(db.select({ x: schema.facts.id }).from(schema.facts).where(and(eq(schema.facts.companyId, schema.companies.id), eq(schema.facts.field, "contact_search")))),
+      ),
+    );
+  return n;
+}

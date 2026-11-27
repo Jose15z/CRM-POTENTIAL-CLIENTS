@@ -59,11 +59,11 @@ const TECH: [RegExp, string][] = [
   [/\.swf|shockwave-flash/i, "Flash (obsoleto)"],
 ];
 
-async function fetchWithLimits(url: string, signal: AbortSignal, method = "GET") {
+export async function fetchWithLimits(url: string, signal: AbortSignal, method = "GET") {
   return fetch(url, { method, redirect: "follow", signal, headers: { "user-agent": USER_AGENT, accept: "text/html,*/*;q=0.8" } });
 }
 
-async function readCapped(res: Response): Promise<string> {
+export async function readCapped(res: Response): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return "";
   const chunks: Uint8Array[] = [];

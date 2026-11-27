@@ -45,7 +45,8 @@ export function ProspectTable({ rows, sort, dir, sortLinks }: { rows: Row[]; sor
             </select>
             <a className="btn" href={`/api/export?dnc=1&ids=${ids.join(",")}`}>Exportar CSV</a>
             <button className="btn" disabled={pending} onClick={() => run(() => queueSellbirdImport(ids))}>Enviar a Sellbird</button>
-            <AnalyzePending key={ids.join()} pending={0} ids={ids} label="Analizar sitios" />
+            <AnalyzePending key={`a${ids.join()}`} pending={0} ids={ids} />
+            <AnalyzePending key={`c${ids.join()}`} pending={0} ids={ids} kind="contacts" />
             <button className="btn-danger" disabled={pending} onClick={() => { if (confirm(`¿Eliminar ${sel.size} empresas y todo su historial? No se puede deshacer.`)) run(() => deleteCompanies(ids)); }}>Eliminar</button>
           </>}
           {msg && <span className={`ml-auto text-xs ${msg.ok ? "text-good" : "text-bad"}`} role="status">{msg.text}</span>}

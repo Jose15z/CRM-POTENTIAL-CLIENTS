@@ -69,6 +69,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
           <StageSelect companyId={c.id} stage={c.stage} />
           <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
           <ActionButton action={A.analyzeWebsite.bind(null, c.id)} label="Analizar sitio" pendingLabel="Analizando…" />
+          {c.website && <ActionButton action={A.findContactsFor.bind(null, c.id)} label="Buscar contactos" pendingLabel="Buscando…" />}
           <ActionButton action={A.generateDemo.bind(null, c.id)} label="Generar demo" pendingLabel="Generando…" />
           <ActionButton action={A.generateProposal.bind(null, c.id, false)} label="Generar propuesta" pendingLabel="Generando…" variant="btn-primary" />
           {aiConfigured() && <ActionButton action={A.generateProposal.bind(null, c.id, true)} label="Propuesta con IA" pendingLabel="Escribiendo…" />}

@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { STAGES, type Stage } from "@/lib/db/schema";
 import { ownedCompany, upsertCompany, rescore, logActivity } from "@/lib/companies";
-import { analyzeCompanyWebsite } from "@/lib/analysis/pipeline";
+import { analyzeCompanyWebsite, enrichContacts } from "@/lib/analysis/pipeline";
 import { generateOutreach, sendEmail, markSent, canSend } from "@/lib/outreach/service";
 import { createDemo, screenshotDemo } from "@/lib/demos/service";
 import { discoverOsm, type DiscoveredBusiness } from "@/lib/discovery/osm";
@@ -528,5 +528,51 @@ export async function analyzePending(ids?: string[]): Promise<{ ok: true; done: 
     return { ok: true, done, failed, remaining: n };
   } catch (e) {
     return fail(e) as { ok: false; error: string };
+  }
+}
+
+// ── Bulk contact search ────────────────────────────────────
+
+const contactSearched = (db: Awaited<ReturnType<typeof getDb>>) =>
+  notExists(db.select({ x: schema.facts.id }).from(schema.facts).where(and(eq(schema.facts.companyId, schema.companies.id), eq(schema.facts.field, "contact_search"))));
+
+/** Looks for contacts on the sites of companies never searched (or the given ids), one small batch per call. */
+export async function findContactsPending(ids?: string[]): Promise<{ ok: true; done: number; failed: number; remaining: number; added: number } | { ok: false; error: string }> {
+  try {
+    const { db, user } = await ctx();
+    const only = ids ? z.array(z.uuid()).max(500).parse(ids) : null;
+    const where = and(
+      eq(schema.companies.ownerId, user.uid),
+      isNotNull(schema.companies.website),
+      eq(schema.companies.doNotContact, false),
+      contactSearched(db),
+      only ? inArray(schema.companies.id, only.length ? only : ["00000000-0000-0000-0000-000000000000"]) : undefined,
+    );
+    const batch = await db.select({ id: schema.companies.id }).from(schema.companies).where(where).limit(5);
+    let done = 0;
+    let failed = 0;
+    let added = 0;
+    for (let i = 0; i < batch.length; i += 3) {
+      const res = await Promise.allSettled(batch.slice(i, i + 3).map((c) => enrichContacts(db, c.id)));
+      for (const r of res) if (r.status === "fulfilled") { done++; added += r.value.added; } else failed++;
+    }
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.companies).where(where);
+    revalidatePath("/prospects");
+    return { ok: true, done, failed, added, remaining: n };
+  } catch (e) {
+    return fail(e) as { ok: false; error: string };
+  }
+}
+
+export async function findContactsFor(companyId: string): Promise<Result> {
+  try {
+    const { db, company } = await owned(companyId);
+    const r = await enrichContacts(db, company.id);
+    revalidatePath(`/companies/${company.id}`);
+    if ("skipped" in r) return { ok: false, error: "Esta empresa no tiene sitio web registrado." };
+    if (r.error) return { ok: false, error: r.error };
+    return { ok: true, message: `${r.added} contactos nuevos, ${r.updated} completados` };
+  } catch (e) {
+    return fail(e);
   }
 }

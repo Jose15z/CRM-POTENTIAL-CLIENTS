@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { Building2, Download, Plus, CopyCheck, SlidersHorizontal } from "lucide-react";
 import { ProspectTable } from "@/components/prospect-table";
 import { AnalyzePending } from "@/components/analyze-pending";
-import { countUnaudited } from "@/lib/prospects";
+import { countUnaudited, countContactPending } from "@/lib/prospects";
 import { SECTORS } from "@/lib/scoring/sectors";
 import { STAGES } from "@/lib/db/schema";
 import { STAGE_LABEL } from "@/lib/ui";
@@ -19,7 +19,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
   const sp = await searchParams;
   const f = parseFilters(sp);
   const db = await getDb();
-  const [{ rows, total }, facets, unaudited] = await Promise.all([queryProspects(db, user.uid, f), facetValues(db, user.uid), countUnaudited(db, user.uid)]);
+  const [{ rows, total }, facets, unaudited, contactPending] = await Promise.all([queryProspects(db, user.uid, f), facetValues(db, user.uid), countUnaudited(db, user.uid), countContactPending(db, user.uid)]);
   const dupes = sp.view === "duplicates" ? await findDuplicateGroups(db, user.uid) : null;
   const pages = Math.max(1, Math.ceil(total / f.per!));
   const qs = (patch: Record<string, string | number | undefined>) => {
@@ -30,7 +30,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
   const exportHref = `/api/export${qs({ page: undefined })}`;
   return (
     <div className="fade-in">
-      <PageHeader icon={Building2} eyebrow="Ventas" title="Prospectos" sub={`${total} empresas con los filtros actuales`} actions={<><AnalyzePending pending={unaudited} /><Link className="btn" href={qs({ view: sp.view === "duplicates" ? undefined : "duplicates" })}><CopyCheck size={14} />{sp.view === "duplicates" ? "Ocultar duplicados" : "Posibles duplicados"}</Link><a className="btn" href={exportHref}><Download size={14} />Exportar CSV</a><Link className="btn-primary" href="/prospects/new"><Plus size={14} />Nueva empresa</Link></>} />
+      <PageHeader icon={Building2} eyebrow="Ventas" title="Prospectos" sub={`${total} empresas con los filtros actuales`} actions={<><AnalyzePending pending={unaudited} /><AnalyzePending kind="contacts" pending={contactPending} /><Link className="btn" href={qs({ view: sp.view === "duplicates" ? undefined : "duplicates" })}><CopyCheck size={14} />{sp.view === "duplicates" ? "Ocultar duplicados" : "Posibles duplicados"}</Link><a className="btn" href={exportHref}><Download size={14} />Exportar CSV</a><Link className="btn-primary" href="/prospects/new"><Plus size={14} />Nueva empresa</Link></>} />
 
       <form className="card mb-4 grid grid-cols-2 gap-2 p-3 md:grid-cols-4 2xl:grid-cols-8" action="/prospects">
         <div className="col-span-full -mb-0.5 flex items-center gap-1.5 text-xs font-medium text-muted"><SlidersHorizontal size={13} />Filtros</div>
