@@ -5,7 +5,7 @@ import { ExternalLink, MapPin, Phone, Mail, Globe, AtSign, Share2, Briefcase } f
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { ownedCompany } from "@/lib/companies";
-import { EmailChip, Panel, ScoreBadge, StageChip, WebChip } from "@/components/ui";
+import { Avatar, EmailChip, Panel, ScoreRing, StageChip, WebChip } from "@/components/ui";
 import { ActionButton, InlineForm } from "@/components/action-button";
 import { CompanyForm } from "@/components/company-form";
 import { StageSelect } from "@/components/stage-select";
@@ -48,26 +48,36 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
 
   return (
     <div className="fade-in">
-      <div className="mb-1 text-xs text-muted"><Link href="/prospects" className="hover:underline">Prospectos</Link> / {c.name}</div>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="h-page flex items-center gap-2">{c.name}{c.doNotContact && <span className="chip bg-bad-soft text-bad">No contactar</span>}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
-            <span>{sec.label}{c.sector && c.sector !== sec.label ? ` · ${c.sector}` : ""}</span>·<span>{[c.city, c.country].filter(Boolean).join(", ") || "Ubicación desconocida"}</span>·<WebChip status={c.websiteStatus} /><StageChip stage={c.stage} />
-          </p>
+      <div className="mb-3 flex items-center gap-1.5 text-xs text-muted"><Link href="/prospects" className="hover:text-fg">Prospectos</Link><span className="text-faint">/</span><span className="truncate">{c.name}</span></div>
+      <section className="card relative mb-5 overflow-hidden">
+        <div className="bg-grad-brand absolute inset-x-0 top-0 h-1 opacity-80" />
+        <div className="dot-grid absolute inset-0 opacity-50 [mask-image:linear-gradient(to_left,black,transparent_60%)]" />
+        <div className="relative flex flex-wrap items-center gap-5 p-5 md:p-6">
+          <Avatar name={c.name} size={56} />
+          <div className="min-w-0 flex-1">
+            <h1 className="flex flex-wrap items-center gap-2 text-[24px] leading-tight font-semibold tracking-tight">{c.name}{c.doNotContact && <span className="chip bg-bad-soft text-bad">No contactar</span>}</h1>
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+              <span>{sec.label}{c.sector && c.sector !== sec.label ? ` · ${c.sector}` : ""}</span><span className="text-faint">•</span><span className="inline-flex items-center gap-1"><MapPin size={12} />{[c.city, c.country].filter(Boolean).join(", ") || "Ubicación desconocida"}</span><WebChip status={c.websiteStatus} /><StageChip stage={c.stage} />
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right"><p className="text-[11px] text-faint">Score</p><p className="text-xs font-medium">{c.score >= 85 ? "Prioridad máxima" : c.score >= 70 ? "Muy interesante" : c.score >= 50 ? "Potencial" : "Baja prioridad"}</p></div>
+            <ScoreRing score={c.score} size={60} stroke={5} />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex flex-wrap items-center gap-2 border-t border-line bg-panel-2 px-5 py-3">
           <StageSelect companyId={c.id} stage={c.stage} />
+          <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
           <ActionButton action={A.analyzeWebsite.bind(null, c.id)} label="Analizar sitio" pendingLabel="Analizando…" />
           <ActionButton action={A.generateDemo.bind(null, c.id)} label="Generar demo" pendingLabel="Generando…" />
           <ActionButton action={A.generateProposal.bind(null, c.id, false)} label="Generar propuesta" pendingLabel="Generando…" variant="btn-primary" />
           {aiConfigured() && <ActionButton action={A.generateProposal.bind(null, c.id, true)} label="Propuesta con IA" pendingLabel="Escribiendo…" />}
         </div>
-      </div>
+      </section>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="space-y-4 xl:col-span-2">
-          <Panel title="Scoring" action={<ScoreBadge score={c.score} />}>
+          <Panel title="Scoring explicado" action={<span className="tabular text-xs text-muted">{c.score}/100</span>}>
             {sb ? (
               <>
                 <div className="space-y-2">

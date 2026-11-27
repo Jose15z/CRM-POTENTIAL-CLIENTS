@@ -15,8 +15,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ]);
   return (
     <div className="md:flex">
-      <Sidebar email={user.email} counts={{ due: Number(due?.n ?? 0), drafts: Number(drafts?.n ?? 0) }} />
-      <main className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-6">{children}</main>
+      <Sidebar name={user.name} email={user.email} counts={{ due: Number(due?.n ?? 0), drafts: Number(drafts?.n ?? 0) }} />
+      <main className="bg-grad-soft min-h-dvh min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8"><div className="mx-auto max-w-[1440px]">{children}</div></main>
     </div>
   );
 }

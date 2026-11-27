@@ -31,7 +31,7 @@ export const EMAIL_STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export function tierChip(score: number) {
-  if (score >= 85) return { label: "Máxima", cls: "bg-accent text-white" };
+  if (score >= 85) return { label: "Máxima", cls: "bg-grad-brand text-white" };
   if (score >= 70) return { label: "Muy interesante", cls: "bg-accent-soft text-accent" };
   if (score >= 50) return { label: "Potencial", cls: "bg-sunken text-fg" };
   return { label: "Baja", cls: "bg-sunken text-faint" };
@@ -59,3 +59,33 @@ export function relDate(d: Date | string | null | undefined): string {
 
 export const shortDate = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleDateString("es-CO", { day: "numeric", month: "short" }) : "—";
+
+export const STAGE_COLOR: Record<Stage, string> = {
+  new_lead: "var(--st-new)",
+  researched: "var(--st-research)",
+  qualified: "var(--st-qualified)",
+  contact_identified: "var(--st-contact)",
+  proposal_ready: "var(--st-proposal)",
+  contacted: "var(--st-contacted)",
+  follow_up: "var(--st-follow)",
+  meeting_scheduled: "var(--st-meeting)",
+  negotiation: "var(--st-negotiation)",
+  won: "var(--st-won)",
+  lost: "var(--st-lost)",
+};
+
+/** Deterministic hue for company avatars. */
+export function avatarHue(name: string): number {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
+export function initials(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N}\s&]/gu, " ").split(/\s+/).filter((w) => w.length > 1 || /\d/.test(w));
+  return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toUpperCase();
+}
+
+export function scoreColor(score: number): string {
+  return score >= 85 ? "var(--accent)" : score >= 70 ? "var(--st-proposal)" : score >= 50 ? "var(--st-follow)" : "var(--st-lost)";
+}

@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth/session";
+import { Compass } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { DiscoverForm } from "@/components/discover-form";
 import { SECTORS } from "@/lib/scoring/sectors";
@@ -9,7 +10,7 @@ export default async function DiscoverPage() {
   const markets = [...MARKETS].sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
   return (
     <div className="fade-in">
-      <PageHeader title="Descubrir empresas" sub="Búsqueda gratuita en OpenStreetMap por ciudad y sector. Las que ya están en el CRM se marcan como duplicadas." />
+      <PageHeader icon={Compass} eyebrow="Crecimiento" title="Descubrir empresas" sub="Búsqueda gratuita en OpenStreetMap por ciudad y sector. Las que ya están en el CRM se marcan como duplicadas." />
       <DiscoverForm sectors={SECTORS.filter((s) => s.osm.length).map((s) => ({ key: s.key, label: s.label, potential: s.potential }))} />
       <section className="card mt-6 overflow-x-auto">
         <h2 className="section-title border-b border-line px-4 py-2.5">Mercados de referencia (estimaciones)</h2>

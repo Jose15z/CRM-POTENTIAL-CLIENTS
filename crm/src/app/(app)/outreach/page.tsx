@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
+import { Send } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { MessageCard } from "@/components/message-card";
 import { findMarket } from "@/lib/scoring/markets";
@@ -29,7 +30,7 @@ export default async function OutreachPage({ searchParams }: PageProps<"/outreac
 
   return (
     <div className="fade-in">
-      <PageHeader title="Outreach" sub="Nada se envía sin tu aprobación y tu clic. Edita, aprueba y envía mensaje por mensaje." actions={<div className="flex rounded-md border border-line p-0.5 text-[13px]"><Link href="/outreach" className={`rounded px-2.5 py-1 ${tab === "pending" ? "bg-sunken font-medium" : "text-muted"}`}>Por revisar</Link><Link href="/outreach?tab=sent" className={`rounded px-2.5 py-1 ${tab === "sent" ? "bg-sunken font-medium" : "text-muted"}`}>Enviados</Link></div>} />
+      <PageHeader icon={Send} eyebrow="Crecimiento" title="Outreach" sub="Nada se envía sin tu aprobación y tu clic. Edita, aprueba y envía mensaje por mensaje." actions={<div className="flex rounded-md border border-line p-0.5 text-[13px]"><Link href="/outreach" className={`rounded px-2.5 py-1 ${tab === "pending" ? "bg-sunken font-medium" : "text-muted"}`}>Por revisar</Link><Link href="/outreach?tab=sent" className={`rounded px-2.5 py-1 ${tab === "sent" ? "bg-sunken font-medium" : "text-muted"}`}>Enviados</Link></div>} />
       {!smtp && tab === "pending" && <p className="mb-4 rounded-md border border-line bg-sunken px-3 py-2 text-xs text-muted">SMTP no está configurado: para correo usa <b>Copiar</b> y envíalo desde tu buzón, luego <b>Marcar enviado</b>. También puedes enviar los contactos a Sellbird desde Prospectos (aprobación en Sellbird).</p>}
       {groups.size === 0 && <div className="card px-4 py-10 text-center text-[13px] text-muted">{tab === "pending" ? <>No hay mensajes por revisar. Genera una propuesta desde la ficha de una empresa o desde <Link className="text-accent" href="/prospects?min=50">tus mejores prospectos</Link>.</> : "Aún no hay mensajes enviados."}</div>}
       <div className="space-y-4">

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
+import { CalendarClock } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui";
 import { ActionButton } from "@/components/action-button";
 import { completeTask } from "@/app/actions";
@@ -74,7 +75,7 @@ export default async function FollowUps({ searchParams }: PageProps<"/follow-ups
 
   return (
     <div className="fade-in">
-      <PageHeader title="Seguimientos" sub={`${overdue.length} vencidos · ${today.length} para hoy · ${upcoming.length} próximos · ${proposals?.n ?? 0} propuestas por enviar`} actions={<Link href="/outreach" className="btn-primary">Ir a Outreach</Link>} />
+      <PageHeader icon={CalendarClock} eyebrow="Ventas" title="Seguimientos" sub={`${overdue.length} vencidos · ${today.length} para hoy · ${upcoming.length} próximos · ${proposals?.n ?? 0} propuestas por enviar`} actions={<Link href="/outreach" className="btn-primary">Ir a Outreach</Link>} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title={`Vencidos (${overdue.length})`}><TaskList list={overdue} empty="Nada vencido." /></Panel>
         <Panel title={`Hoy (${today.length})`}><TaskList list={today} empty="Nada para hoy." /></Panel>

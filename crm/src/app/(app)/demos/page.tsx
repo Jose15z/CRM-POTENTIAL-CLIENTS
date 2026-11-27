@@ -2,6 +2,7 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
+import { MonitorSmartphone } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { ActionButton } from "@/components/action-button";
 import { setDemoVisibility, captureDemo } from "@/app/actions";
@@ -17,7 +18,7 @@ export default async function DemosPage() {
   const base = process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") ?? "";
   return (
     <div className="fade-in">
-      <PageHeader title="Demos" sub={`${rows.length} demos. Las privadas solo las ves tú; "Activar enlace" permite compartirlas con el prospecto.`} />
+      <PageHeader icon={MonitorSmartphone} eyebrow="Crecimiento" title="Demos" sub={`${rows.length} demos. Las privadas solo las ves tú; "Activar enlace" permite compartirlas con el prospecto.`} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map(({ d, company }) => {
           const thumb = d.screenshots.find((s) => s.label.includes("escritorio")) ?? d.screenshots[0];

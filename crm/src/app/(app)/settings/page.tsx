@@ -2,6 +2,7 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
+import { Settings } from "lucide-react";
 import { PageHeader, Panel } from "@/components/ui";
 import { aiConfigured, monthSpend, AI_MODEL } from "@/lib/ai/client";
 import { relDate } from "@/lib/ui";
@@ -24,7 +25,7 @@ export default async function SettingsPage() {
   const poll = lastPoll?.value as { at?: string } | undefined;
   return (
     <div className="max-w-4xl fade-in">
-      <PageHeader title="Ajustes e integraciones" sub="Estado de cada integración. Las claves se configuran como variables de entorno y nunca se muestran en el navegador." />
+      <PageHeader icon={Settings} eyebrow="Sistema" title="Ajustes e integraciones" sub="Estado de cada integración. Las claves se configuran como variables de entorno y nunca se muestran en el navegador." />
       <div className="space-y-4">
         <Panel title="Sellbird">
           <ul className="divide-y divide-line">

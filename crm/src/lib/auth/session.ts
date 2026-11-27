@@ -11,13 +11,14 @@ export async function currentSession(): Promise<Session | null> {
 }
 
 /** Defense in depth: every server action / route re-checks the session, not only proxy.ts. */
-export async function requireUser(): Promise<Session> {
+export async function requireUser(): Promise<Session & { name: string }> {
   const s = await currentSession();
   if (!s) redirect("/login");
   const db = await getDb();
-  const [u] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, s.uid));
+  const [u] = await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(eq(schema.users.id, s.uid));
   if (!u) redirect("/login");
-  return s;
+  const fallback = s.email.split("@")[0];
+  return { ...s, name: u.name && u.name !== "Owner" ? u.name : fallback };
 }
 
 /** For JSON route handlers: returns null instead of redirecting. */

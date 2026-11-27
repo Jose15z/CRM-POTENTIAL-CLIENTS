@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { facetValues, findDuplicateGroups, parseFilters, queryProspects } from "@/lib/prospects";
 import { PageHeader } from "@/components/ui";
+import { Building2, Download, Plus, CopyCheck, SlidersHorizontal } from "lucide-react";
 import { ProspectTable } from "@/components/prospect-table";
 import { SECTORS } from "@/lib/scoring/sectors";
 import { STAGES } from "@/lib/db/schema";
@@ -24,9 +25,10 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
   const exportHref = `/api/export${qs({ page: undefined })}`;
   return (
     <div className="fade-in">
-      <PageHeader title="Prospectos" sub={`${total} empresas con los filtros actuales`} actions={<><Link className="btn" href={qs({ view: sp.view === "duplicates" ? undefined : "duplicates" })}>{sp.view === "duplicates" ? "Ocultar duplicados" : "Posibles duplicados"}</Link><a className="btn" href={exportHref}>Exportar CSV</a><Link className="btn-primary" href="/prospects/new">Nueva empresa</Link></>} />
+      <PageHeader icon={Building2} eyebrow="Ventas" title="Prospectos" sub={`${total} empresas con los filtros actuales`} actions={<><Link className="btn" href={qs({ view: sp.view === "duplicates" ? undefined : "duplicates" })}><CopyCheck size={14} />{sp.view === "duplicates" ? "Ocultar duplicados" : "Posibles duplicados"}</Link><a className="btn" href={exportHref}><Download size={14} />Exportar CSV</a><Link className="btn-primary" href="/prospects/new"><Plus size={14} />Nueva empresa</Link></>} />
 
-      <form className="card mb-3 grid grid-cols-2 gap-2 p-3 md:grid-cols-4 2xl:grid-cols-8" action="/prospects">
+      <form className="card mb-4 grid grid-cols-2 gap-2 p-3 md:grid-cols-4 2xl:grid-cols-8" action="/prospects">
+        <div className="col-span-full -mb-0.5 flex items-center gap-1.5 text-xs font-medium text-muted"><SlidersHorizontal size={13} />Filtros</div>
         <input name="q" defaultValue={f.q} placeholder="Buscar empresa, ciudad, web…" className="input col-span-2" />
         <select name="country" defaultValue={f.country ?? ""} className="input"><option value="">Todos los países</option>{facets.countries.map((c) => <option key={c}>{c}</option>)}</select>
         <select name="industry" defaultValue={f.industry ?? ""} className="input"><option value="">Todas las industrias</option>{SECTORS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select>
