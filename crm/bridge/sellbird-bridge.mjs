@@ -9,6 +9,9 @@
  * - Opens no port. Sellbird's dashboard, token and keys never leave this machine.
  *
  * Usage:  node bridge/sellbird-bridge.mjs [--once]
+ *         node bridge/sellbird-bridge.mjs --export sellbird-export.json
+ *           Writes everything Sellbird has to a file you upload in the CRM
+ *           (Ajustes → Importar desde Sellbird). No secret, no network.
  * Env:    CRM_URL, SELLBIRD_SYNC_SECRET, SELLBIRD_DIR (default ../engines/sellbird), BRIDGE_INTERVAL_MIN (default 10)
  */
 import { DatabaseSync } from "node:sqlite";
@@ -133,7 +136,13 @@ async function cycle() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--export")) {
+  const out = process.argv[process.argv.indexOf("--export") + 1] || "sellbird-export.json";
+  if (!fs.existsSync(DB_PATH)) throw new Error(`Sellbird DB not found at ${DB_PATH}`);
+  const changes = readChanges(DB_PATH, "1970-01-01 00:00:00");
+  fs.writeFileSync(out, JSON.stringify({ batchId: randomUUID(), ...changes, meta: { export: "1" } }), { mode: 0o600 });
+  console.log(`[bridge] wrote ${out}: ${Object.entries(changes).map(([k, v]) => `${k} ${v.length}`).join(", ")}`);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const once = process.argv.includes("--once");
   const loop = async () => {
     try {

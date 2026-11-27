@@ -12,7 +12,7 @@ import { analyzeCompanyWebsite } from "@/lib/analysis/pipeline";
 import { generateOutreach, sendEmail, markSent, canSend } from "@/lib/outreach/service";
 import { createDemo, screenshotDemo } from "@/lib/demos/service";
 import { discoverOsm, type DiscoveredBusiness } from "@/lib/discovery/osm";
-import { optOut } from "@/lib/sellbird/sync";
+import { optOut, SyncBatch, applySyncBatch } from "@/lib/sellbird/sync";
 import { createHash } from "node:crypto";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -468,4 +468,30 @@ export async function logoutAction() {
   const { logout } = await import("@/lib/auth/session");
   await logout();
   redirect("/login");
+}
+
+// ── Sellbird file import ───────────────────────────────────
+
+/** Signed-in owner uploads the bridge's --export file: same validation and merge as the signed sync. */
+export async function importSellbirdFile(raw: string): Promise<Result> {
+  try {
+    const { db, user } = await ctx();
+    if (user.role !== "owner") throw new Error("Solo el propietario puede importar datos de Sellbird.");
+    if (raw.length > 5_000_000) throw new Error("Archivo demasiado grande (máx. 5 MB).");
+    let parsed: SyncBatch;
+    try {
+      parsed = SyncBatch.parse(JSON.parse(raw));
+    } catch {
+      throw new Error("El archivo no es una exportación válida de Sellbird (node bridge/sellbird-bridge.mjs --export).");
+    }
+    const ins = await db.insert(schema.inboundEvents).values({ id: `batch:${parsed.batchId}`, source: "upload", type: "sync" }).onConflictDoNothing().returning();
+    if (!ins.length) return { ok: true, message: "Este archivo ya se había importado." };
+    const stats = await applySyncBatch(db, parsed);
+    await db.insert(schema.auditLog).values({ actor: user.email, action: "sellbird_import", meta: stats });
+    revalidatePath("/");
+    revalidatePath("/prospects");
+    return { ok: true, message: `Importado: ${stats.companies} empresas, ${stats.contacts} contactos, ${stats.signals} señales.` };
+  } catch (e) {
+    return fail(e);
+  }
 }

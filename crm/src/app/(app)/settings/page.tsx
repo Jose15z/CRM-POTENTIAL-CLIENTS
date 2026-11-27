@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/purity -- server component: renders once per request */
 import { desc, eq, sql } from "drizzle-orm";
+import { SellbirdImport } from "@/components/sellbird-import";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
 import { Settings } from "lucide-react";
@@ -34,6 +35,7 @@ export default async function SettingsPage() {
             <Row label="Bridge en línea" ok={!!poll?.at && Date.now() - new Date(poll.at).getTime() < 30 * 60_000} detail={poll?.at ? `Última consulta ${relDate(poll.at)}` : "Sin consultas del bridge"} />
             <Row label="Webhooks de Sellbird" ok={!!(env.SELLBIRD_WEBHOOK_SECRET || env.SELLBIRD_SYNC_SECRET)} detail="Endpoint: /api/webhooks/sellbird (firmado HMAC). Añádelo en sellbird.local.yaml → webhooks." />
           </ul>
+          <SellbirdImport />
           {commands.length > 0 && <table className="mt-3 w-full text-[13px]"><thead className="text-left text-xs text-muted"><tr><th className="font-medium">Comando</th><th className="font-medium">Estado</th><th className="font-medium">Creado</th></tr></thead><tbody className="divide-y divide-line">{commands.map((c) => <tr key={c.id}><td className="py-1.5">{c.type}</td><td>{c.status}</td><td className="text-muted">{relDate(c.createdAt)}</td></tr>)}</tbody></table>}
         </Panel>
         <Panel title="Inteligencia artificial">
