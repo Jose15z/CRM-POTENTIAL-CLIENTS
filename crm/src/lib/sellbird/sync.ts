@@ -5,6 +5,9 @@
  * queued commands the bridge executes locally.
  */
 import { and, eq } from "drizzle-orm";
+import { MARKETS, findMarket } from "@/lib/scoring/markets";
+import { MAJOR_CITIES } from "@/lib/discovery/cities";
+import { dedupeKey } from "@/lib/dedupe";
 import { z } from "zod";
 import type { DB } from "@/lib/db";
 import { schema } from "@/lib/db";
@@ -51,6 +54,31 @@ export async function syncOwner(db: DB): Promise<string> {
   return u.id;
 }
 
+const US_STATES = new Set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split(" "));
+const fold = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+
+/**
+ * Sellbird writes locations as "Miami, FL", "Madrid, Spain" or just "Madrid".
+ * Turn them into the CRM's market names so filters, scoring and dedupe agree.
+ */
+export function parseLocation(location?: string | null): { city?: string; country?: string; countryCode?: string } {
+  const parts = (location ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return {};
+  const city = parts[0];
+  const last = parts.length > 1 ? parts[parts.length - 1] : "";
+  const us = MARKETS.find((m) => m.code === "US")!;
+  if (US_STATES.has(last.toUpperCase()) && last.length === 2) return { city, country: us.name, countryCode: "US" };
+  const market = last ? findMarket(last) : undefined;
+  if (market) return { city, country: market.name, countryCode: market.code };
+  // Only a city: use the market whose main cities include it.
+  const hit = Object.entries(MAJOR_CITIES).find(([, cities]) => cities.some((c) => fold(c.name) === fold(city)));
+  if (hit) {
+    const m = MARKETS.find((x) => x.code === hit[0]);
+    if (m) return { city, country: m.name, countryCode: m.code };
+  }
+  return { city, country: last || undefined };
+}
+
 export async function applySyncBatch(db: DB, batch: SyncBatch) {
   const ownerId = await syncOwner(db);
   const sbCompany = new Map<string, string>(); // sellbird company id -> crm id
@@ -66,15 +94,30 @@ export async function applySyncBatch(db: DB, batch: SyncBatch) {
 
   for (const c of batch.companies) {
     if (!c.name) continue;
-    const [city, ...rest] = c.location.split(",").map((x) => x.trim());
+    const loc = parseLocation(c.location);
+    const known = await findBySellbird(c.id);
+    if (known) {
+      // Re-sync of a company we already have: fix where it is, never duplicate it.
+      const [cur] = await db.select().from(schema.companies).where(eq(schema.companies.id, known));
+      if (cur && loc.country && (cur.country !== loc.country || cur.countryCode !== loc.countryCode)) {
+        await db
+          .update(schema.companies)
+          .set({ country: loc.country, countryCode: loc.countryCode ?? cur.countryCode, city: cur.city || loc.city, dedupeKey: dedupeKey({ name: cur.name, country: loc.country, city: cur.city || loc.city, website: cur.website }), updatedAt: new Date() })
+          .where(eq(schema.companies.id, known));
+      }
+      touched.add(known);
+      stats.companies++;
+      continue;
+    }
     const { company } = await upsertCompany(db, ownerId, {
       name: c.name,
       website: c.website || (c.domain ? `https://${c.domain}` : undefined),
       description: c.description || undefined,
       sector: c.industry || undefined,
       sizeEstimate: c.company_size || undefined,
-      city: city || undefined,
-      country: rest.length ? rest[rest.length - 1] : undefined,
+      city: loc.city,
+      country: loc.country,
+      countryCode: loc.countryCode,
       source: "sellbird",
       sellbirdId: c.id,
     }, { facts: c.source_url ? [{ field: "source", value: "Sellbird discovery", status: "confirmed", sourceUrl: c.source_url, sourceLabel: "Sellbird" }] : [] });

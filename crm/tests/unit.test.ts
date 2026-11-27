@@ -189,3 +189,13 @@ describe("discovery filters", async () => {
     expect(passesFilters(b, {}, { keyword: "abogados" })).toBe(false);
   });
 });
+
+describe("sellbird locations", async () => {
+  const { parseLocation } = await import("@/lib/sellbird/sync");
+  it("maps US states, country names and bare cities to CRM markets", () => {
+    expect(parseLocation("Miami, FL")).toEqual({ city: "Miami", country: "Estados Unidos", countryCode: "US" });
+    expect(parseLocation("Madrid, Spain")).toEqual({ city: "Madrid", country: "España", countryCode: "ES" });
+    expect(parseLocation("Madrid")).toEqual({ city: "Madrid", country: "España", countryCode: "ES" });
+    expect(parseLocation("")).toEqual({});
+  });
+});
