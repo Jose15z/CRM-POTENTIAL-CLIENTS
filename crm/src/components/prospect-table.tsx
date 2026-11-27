@@ -8,6 +8,7 @@ import { STAGES, type Stage } from "@/lib/stages";
 import { Avatar, EmailChip, ScoreBadge, StageChip, WebChip } from "@/components/ui";
 import { deleteCompanies, bulkStage, queueSellbirdImport } from "@/app/actions";
 import { sector } from "@/lib/scoring/sectors";
+import { AnalyzePending } from "@/components/analyze-pending";
 
 export type Row = { id: string; name: string; country: string | null; city: string | null; industryKey: string | null; website: string | null; websiteStatus: string; need: string | null; contactName: string | null; email: string | null; emailStatus: string | null; score: number; stage: Stage; lastContactAt: string | null; nextAction: string | null; doNotContact: boolean };
 
@@ -44,6 +45,7 @@ export function ProspectTable({ rows, sort, dir, sortLinks }: { rows: Row[]; sor
             </select>
             <a className="btn" href={`/api/export?dnc=1&ids=${ids.join(",")}`}>Exportar CSV</a>
             <button className="btn" disabled={pending} onClick={() => run(() => queueSellbirdImport(ids))}>Enviar a Sellbird</button>
+            <AnalyzePending key={ids.join()} pending={0} ids={ids} label="Analizar sitios" />
             <button className="btn-danger" disabled={pending} onClick={() => { if (confirm(`¿Eliminar ${sel.size} empresas y todo su historial? No se puede deshacer.`)) run(() => deleteCompanies(ids)); }}>Eliminar</button>
           </>}
           {msg && <span className={`ml-auto text-xs ${msg.ok ? "text-good" : "text-bad"}`} role="status">{msg.text}</span>}

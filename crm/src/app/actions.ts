@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { getDb, schema } from "@/lib/db";
@@ -493,5 +493,40 @@ export async function importSellbirdFile(raw: string): Promise<Result> {
     return { ok: true, message: `Importado: ${stats.companies} empresas, ${stats.contacts} contactos, ${stats.signals} señales.` };
   } catch (e) {
     return fail(e);
+  }
+}
+
+// ── Bulk website analysis ──────────────────────────────────
+
+/**
+ * Analyzes a small batch of sites that have never been audited (or the given ids),
+ * so one call fits the serverless time limit; the client loops until `remaining` is 0.
+ */
+export async function analyzePending(ids?: string[]): Promise<{ ok: true; done: number; failed: number; remaining: number } | { ok: false; error: string }> {
+  try {
+    const { db, user } = await ctx();
+    const only = ids ? z.array(z.uuid()).max(500).parse(ids) : null;
+    const pendingWhere = and(
+      eq(schema.companies.ownerId, user.uid),
+      isNotNull(schema.companies.website),
+      notExists(db.select({ x: schema.siteAudits.id }).from(schema.siteAudits).where(eq(schema.siteAudits.companyId, schema.companies.id))),
+      only ? inArray(schema.companies.id, only.length ? only : ["00000000-0000-0000-0000-000000000000"]) : undefined,
+    );
+    const BATCH = 6;
+    const batch = await db.select({ id: schema.companies.id }).from(schema.companies).where(pendingWhere).limit(BATCH);
+    let done = 0;
+    let failed = 0;
+    // Three at a time: polite to the sites, and well inside the function time limit.
+    for (let i = 0; i < batch.length; i += 3) {
+      const res = await Promise.allSettled(batch.slice(i, i + 3).map((c) => analyzeCompanyWebsite(db, c.id, { screenshots: false })));
+      for (const r of res) if (r.status === "fulfilled") done++; else failed++;
+    }
+    // auditWebsite records failures as an audit too, so a broken site is not retried forever.
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.companies).where(pendingWhere);
+    if (only) for (const id of only) await rescore(db, id).catch(() => null);
+    revalidatePath("/prospects");
+    return { ok: true, done, failed, remaining: n };
+  } catch (e) {
+    return fail(e) as { ok: false; error: string };
   }
 }

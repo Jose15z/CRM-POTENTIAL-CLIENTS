@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, or, sql, isNotNull, notExists, type SQL } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema } from "@/lib/db";
 import { normalizeName } from "@/lib/dedupe";
@@ -77,4 +77,13 @@ export async function findDuplicateGroups(db: DB, ownerId: string) {
     seen.add(k);
     return true;
   });
+}
+
+/** Companies with a website that has never been audited. */
+export async function countUnaudited(db: DB, ownerId: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.companies)
+    .where(and(eq(schema.companies.ownerId, ownerId), isNotNull(schema.companies.website), notExists(db.select({ x: schema.siteAudits.id }).from(schema.siteAudits).where(eq(schema.siteAudits.companyId, schema.companies.id)))));
+  return n;
 }
