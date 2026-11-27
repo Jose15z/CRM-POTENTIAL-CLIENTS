@@ -30,7 +30,8 @@ const DB_PATH = path.join(SELLBIRD_DIR, "data", "sellbird.db");
 const STATE = path.join(here, ".bridge-state.json");
 const INTERVAL = Number(process.env.BRIDGE_INTERVAL_MIN || 10) * 60_000;
 
-if (SECRET.length < 32) throw new Error("SELLBIRD_SYNC_SECRET must be set (≥32 chars), same value as on the CRM.");
+const EXPORT_ONLY = process.argv.includes("--export"); // writes a file; no secret or network needed
+if (!EXPORT_ONLY && SECRET.length < 32) throw new Error("SELLBIRD_SYNC_SECRET must be set (≥32 chars), same value as on the CRM.");
 const u = new URL(CRM_URL);
 if (u.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(u.hostname)) throw new Error("CRM_URL must be https:// (http only for localhost).");
 
