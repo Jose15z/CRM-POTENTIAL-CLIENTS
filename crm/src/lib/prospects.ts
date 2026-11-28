@@ -3,7 +3,7 @@ import type { DB } from "@/lib/db";
 import { schema } from "@/lib/db";
 import { normalizeName } from "@/lib/dedupe";
 
-export type ProspectFilters = { q?: string; country?: string; industry?: string; web?: string; stage?: string; min?: number; verified?: boolean; dnc?: boolean; sort?: string; dir?: "asc" | "desc"; page?: number; per?: number };
+export type ProspectFilters = { q?: string; country?: string; industry?: string; web?: string; stage?: string; min?: number; verified?: boolean; dnc?: boolean; contact?: string; sort?: string; dir?: "asc" | "desc"; page?: number; per?: number };
 
 export function parseFilters(sp: Record<string, string | string[] | undefined>): ProspectFilters {
   const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
@@ -16,6 +16,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
     min: g("min") ? Number(g("min")) : undefined,
     verified: g("verified") === "1",
     dnc: g("dnc") === "1",
+    contact: g("contact") === "none" || g("contact") === "any" ? g("contact") : undefined,
     sort: g("sort") ?? "score",
     dir: g("dir") === "asc" ? "asc" : "desc",
     page: Math.max(1, Number(g("page") ?? 1) || 1),
@@ -36,6 +37,8 @@ export async function queryProspects(db: DB, ownerId: string, f: ProspectFilters
   if (f.min !== undefined && !Number.isNaN(f.min)) where.push(gte(C.score, f.min));
   if (!f.dnc) where.push(eq(C.doNotContact, false));
   if (f.verified) where.push(sql`exists (select 1 from contacts ct where ct.company_id = ${C.id} and ct.email_status = 'verified')`);
+  if (f.contact === "none") where.push(noContactSql());
+  else if (f.contact === "any") where.push(sql`not (${noContactSql()})`);
   const sortCol = { score: C.score, name: C.name, country: C.country, stage: C.stage, last: C.lastContactAt, next: C.nextActionAt, created: C.createdAt }[f.sort ?? "score"] ?? C.score;
   const order = f.dir === "asc" ? asc(sortCol) : desc(sortCol);
   const whereSql = and(...where);
@@ -101,5 +104,34 @@ export async function countContactPending(db: DB, ownerId: string): Promise<numb
         notExists(db.select({ x: schema.facts.id }).from(schema.facts).where(and(eq(schema.facts.companyId, schema.companies.id), eq(schema.facts.field, "contact_search")))),
       ),
     );
+  return n;
+}
+
+/**
+ * No way to reach the company: no email, phone or social profile on the company and
+ * no contact person with email, phone or LinkedIn.
+ */
+export function noContactSql(): SQL {
+  const C = schema.companies;
+  return sql`(coalesce(${C.email}, '') = '' and coalesce(${C.phone}, '') = '' and coalesce(${C.instagram}, '') = '' and coalesce(${C.facebook}, '') = '' and coalesce(${C.linkedin}, '') = ''
+    and not exists (select 1 from contacts ct where ct.company_id = ${C.id} and (coalesce(ct.email, '') <> '' or coalesce(ct.phone, '') <> '' or coalesce(ct.linkedin, '') <> '')))`;
+}
+
+/**
+ * Companies safe to delete for lack of contact: nothing to reach them by, early stage,
+ * and nothing left to search (no website, or its pages were already searched).
+ */
+export function deletableNoContactWhere(db: DB, ownerId: string): SQL {
+  const C = schema.companies;
+  return and(
+    eq(C.ownerId, ownerId),
+    noContactSql(),
+    inArray(C.stage, ["new_lead", "researched"]),
+    or(sql`coalesce(${C.website}, '') = ''`, sql`exists (select 1 from facts fx where fx.company_id = ${C.id} and fx.field = 'contact_search')`),
+  )!;
+}
+
+export async function countDeletableNoContact(db: DB, ownerId: string): Promise<number> {
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.companies).where(deletableNoContactWhere(db, ownerId));
   return n;
 }

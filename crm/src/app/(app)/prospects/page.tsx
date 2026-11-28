@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/ui";
 import { Building2, Download, Plus, CopyCheck, SlidersHorizontal } from "lucide-react";
 import { ProspectTable } from "@/components/prospect-table";
 import { AnalyzePending } from "@/components/analyze-pending";
-import { countUnaudited, countContactPending } from "@/lib/prospects";
+import { countUnaudited, countContactPending, countDeletableNoContact } from "@/lib/prospects";
+import { DeleteNoContact } from "@/components/delete-no-contact";
 import { SECTORS } from "@/lib/scoring/sectors";
 import { STAGES } from "@/lib/db/schema";
 import { STAGE_LABEL } from "@/lib/ui";
@@ -20,6 +21,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
   const f = parseFilters(sp);
   const db = await getDb();
   const [{ rows, total }, facets, unaudited, contactPending] = await Promise.all([queryProspects(db, user.uid, f), facetValues(db, user.uid), countUnaudited(db, user.uid), countContactPending(db, user.uid)]);
+  const deletable = f.contact === "none" ? await countDeletableNoContact(db, user.uid) : 0;
   const dupes = sp.view === "duplicates" ? await findDuplicateGroups(db, user.uid) : null;
   const pages = Math.max(1, Math.ceil(total / f.per!));
   const qs = (patch: Record<string, string | number | undefined>) => {
@@ -40,11 +42,14 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
         <select name="web" defaultValue={f.web ?? ""} className="input"><option value="">Estado web: todos</option><option value="none">Sin web</option><option value="poor">Deficiente / desactualizada</option><option value="ok">Correcta</option><option value="unknown">Sin analizar</option></select>
         <select name="stage" defaultValue={f.stage ?? ""} className="input"><option value="">Todas las etapas</option><option value="open">Abiertas</option>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select>
         <select name="min" defaultValue={f.min?.toString() ?? ""} className="input"><option value="">Cualquier score</option><option value="85">85+ máxima</option><option value="70">70+ muy interesante</option><option value="50">50+ potencial</option></select>
+        <select name="contact" defaultValue={f.contact ?? ""} className="input"><option value="">Contacto: todos</option><option value="any">Con algún contacto</option><option value="none">Sin ningún contacto</option></select>
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-1 text-xs text-muted"><input type="checkbox" name="verified" value="1" defaultChecked={f.verified} />Email verificado</label>
           <button className="btn-primary ml-auto">Filtrar</button>
         </div>
       </form>
+
+      {f.contact === "none" && <DeleteNoContact count={deletable} pendingSearch={contactPending} />}
 
       {dupes && (
         <div className="card mb-3 p-3">

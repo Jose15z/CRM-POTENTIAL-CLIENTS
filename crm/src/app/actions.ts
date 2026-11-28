@@ -15,6 +15,7 @@ import { discoverOsm, type DiscoveredBusiness } from "@/lib/discovery/osm";
 import { optOut, SyncBatch, applySyncBatch } from "@/lib/sellbird/sync";
 import { OverturePlace } from "@/lib/discovery/overture";
 import { applyOverturePlaces } from "@/lib/discovery/overture-import";
+import { deletableNoContactWhere } from "@/lib/prospects";
 import { createHash } from "node:crypto";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -112,6 +113,28 @@ export async function deleteCompanies(ids: string[]): Promise<Result> {
     await audit(user.email, "delete", "company", rows.map((r) => r.id).join(","), { names: rows.map((r) => r.name) });
     revalidatePath("/prospects");
     return { ok: true, message: `${rows.length} eliminadas` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Deletes every early-stage company with no way to reach it. `expected` must match the count the user confirmed. */
+export async function deleteWithoutContact(expected: number): Promise<Result> {
+  try {
+    const { db, user } = await ctx();
+    if (user.role !== "owner") throw new Error("Solo el propietario puede eliminar en bloque.");
+    const where = deletableNoContactWhere(db, user.uid);
+    const rows = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(where);
+    if (!rows.length) return { ok: false, error: "No hay empresas sin contacto que eliminar." };
+    if (rows.length !== expected) return { ok: false, error: `Ahora son ${rows.length}, no ${expected}. Recarga la página y vuelve a confirmar.` };
+    for (let i = 0; i < rows.length; i += 500) {
+      const chunk = rows.slice(i, i + 500);
+      await db.delete(schema.companies).where(inArray(schema.companies.id, chunk.map((r) => r.id)));
+      await audit(user.email, "delete_no_contact", "company", chunk.map((r) => r.id).join(","), { names: chunk.map((r) => r.name) });
+    }
+    revalidatePath("/prospects");
+    revalidatePath("/");
+    return { ok: true, message: `${rows.length} empresas sin contacto eliminadas` };
   } catch (e) {
     return fail(e);
   }
