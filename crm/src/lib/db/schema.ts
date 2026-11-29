@@ -303,6 +303,15 @@ export type DemoSpec = {
   contact: { phone?: string; email?: string; address?: string; mapsUrl?: string };
   images: { url: string; credit: string; license: string; sourceUrl: string }[];
   disclaimer: string;
+  /** Per-business art direction (older demos have none and get one at render time). */
+  style?: import("@/lib/demos/design").DemoStyle;
+  /** The business's own words (meta description of its current site), when usable. */
+  about?: string;
+  /** People found on its site, with their source. */
+  people?: { name: string; title?: string }[];
+  /** Specialty in plain words, e.g. "dental clinic". */
+  category?: string;
+  servicesNote?: string;
 };
 
 export const demos = pgTable("demos", {

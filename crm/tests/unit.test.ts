@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sectorFor, sectorSqlCase, mapOvertureRow, cleanUrl } from "@/lib/discovery/overture";
+import { pickStyle, onColor, servicesFor, cleanAbout, categoryLabel } from "@/lib/demos/design";
+import { shortName } from "@/lib/demos/generate";
 import { dedupeKey, domainOf, normalizeName, normalizePhone } from "@/lib/dedupe";
 import { isAllowedByRobots, analyzeHtml, isPrivateHost } from "@/lib/analysis/site-audit";
 import { sign, verify } from "@/lib/sellbird/signature";
@@ -239,5 +241,25 @@ describe("overture", () => {
     expect(p).toMatchObject({ name: "Clínica Sol", website: "https://sol.es/?x=1", email: "info@sol.es", facebook: "https://www.facebook.com/sol", countryCode: "ES", address: "Calle Mayor 1, 28013, Madrid", confidence: 0.912, datasets: ["meta"] });
     expect(cleanUrl("not a url")).toBeNull();
     expect(mapOvertureRow({ id: "x", name: null, sector: "clinic" } as never)).toBeNull();
+  });
+});
+
+describe("demo design", () => {
+  it("varies style by business and keeps it stable", () => {
+    const a = pickStyle("law", 123456789);
+    expect(pickStyle("law", 123456789)).toEqual(a);
+    const layouts = new Set(Array.from({ length: 40 }, (_, i) => pickStyle("b2b", i * 7919 + 13).layout));
+    expect(layouts.size).toBeGreaterThan(1);
+  });
+  it("picks readable text on fills", () => {
+    expect(onColor("#F2B705")).toBe("#111111");
+    expect(onColor("#14213D")).toBe("#FFFFFF");
+  });
+  it("uses specialty services and the business's own words", () => {
+    expect(servicesFor("immigration law", "law", "es")?.[0].title).toBe("Visados y residencia");
+    expect(servicesFor("dental clinic", "clinic", "en")?.[0].title).toBe("General dentistry");
+    expect(cleanAbout("dentista, madrid, implantes, ortodoncia, blanqueamiento, carillas, urgencias, niños, adultos, precios", "X")).toBeNull();
+    expect(categoryLabel("attorney or law firm", "es")).toBe("Despacho de abogados");
+    expect(shortName("B3 Material Testing - Professional Engineering Services")).toBe("B3 Material Testing");
   });
 });

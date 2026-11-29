@@ -1,22 +1,15 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { DemoSpec } from "@/lib/db/schema";
 import { sector as getSector } from "@/lib/scoring/sectors";
+import { categoryLabel, cleanAbout, pickStyle, servicesFor, taglineFor } from "./design";
 
 type Company = {
   name: string; city?: string | null; country?: string | null; industryKey?: string | null; sector?: string | null;
   phone?: string | null; email?: string | null; address?: string | null; mapsUrl?: string | null; language: string;
   research?: { opportunities?: string[]; recommendedService?: string } | null;
 };
-
-const PALETTES = [
-  { primary: "#0f3d3e", accent: "#e0a458", bg: "#f7f4ee", font: "Fraunces" },
-  { primary: "#1d3557", accent: "#e63946", bg: "#f6f7fb", font: "Manrope" },
-  { primary: "#2b2d42", accent: "#8d99ae", bg: "#f4f4f1", font: "DM Serif Display" },
-  { primary: "#14532d", accent: "#a3e635", bg: "#f5f7f2", font: "Space Grotesk" },
-  { primary: "#3b2f2f", accent: "#c08552", bg: "#fbf7f2", font: "Playfair Display" },
-  { primary: "#0b132b", accent: "#5bc0be", bg: "#f2f6f8", font: "Sora" },
-  { primary: "#4a1942", accent: "#f4a259", bg: "#fbf6f9", font: "Outfit" },
-];
+/** Extra facts gathered for the demo: their current site's description and named people. */
+export type DemoExtras = { about?: string | null; people?: { name: string; title?: string | null }[] };
 
 type T = { es: string; en: string };
 const t = (lang: string, v: T) => (lang === "es" ? v.es : v.en);
@@ -71,6 +64,23 @@ const BLUEPRINT: Record<string, { tagline: T; nav: { slug: string; title: T }[];
     formTitle: { es: "Reserva tu mesa", en: "Book a table" },
     formField: { es: "Fecha, hora y número de personas", en: "Date, time and party size" },
   },
+  construction: {
+    tagline: { es: "Obras con presupuesto cerrado y fecha de entrega.", en: "Fixed quotes and a finish date." },
+    nav: [{ slug: "servicios", title: { es: "Servicios", en: "Services" } }, { slug: "como-trabajamos", title: { es: "Cómo trabajamos", en: "How we work" } }, { slug: "presupuesto", title: { es: "Pedir presupuesto", en: "Get a quote" } }],
+    services: [
+      { title: { es: "Obra nueva", en: "New construction" }, text: { es: "Viviendas y locales llave en mano.", en: "Homes and commercial spaces, turnkey." } },
+      { title: { es: "Reformas", en: "Renovations" }, text: { es: "Presupuesto por partidas y calendario de obra.", en: "Itemised quotes and a build schedule." } },
+      { title: { es: "Mantenimiento", en: "Maintenance" }, text: { es: "Contratos para comunidades y empresas.", en: "Contracts for buildings and businesses." } },
+    ],
+    extra: { kind: "steps", heading: { es: "Cómo trabajamos", en: "How we work" }, items: [
+      { title: { es: "1. Visita", en: "1. Site visit" }, text: { es: "Vemos la obra y tomamos medidas.", en: "We see the site and take measurements." } },
+      { title: { es: "2. Presupuesto", en: "2. Quote" }, text: { es: "Por partidas y con fecha de entrega.", en: "Itemised, with a finish date." } },
+      { title: { es: "3. Obra", en: "3. Build" }, text: { es: "Un responsable te informa cada semana.", en: "One site lead updates you every week." } },
+      { title: { es: "4. Entrega", en: "4. Handover" }, text: { es: "Revisión final y garantía por escrito.", en: "Final walkthrough and written warranty." } },
+    ] },
+    formTitle: { es: "Pide tu presupuesto", en: "Get your quote" },
+    formField: { es: "Tipo de obra, dirección y plazo", en: "Type of job, address and timing" },
+  },
   industrial: {
     tagline: { es: "Capacidad, calidad y cotizaciones rápidas", en: "Capacity, quality and fast quotes" },
     nav: [{ slug: "productos", title: { es: "Productos", en: "Products" } }, { slug: "sectores", title: { es: "Sectores", en: "Industries" } }, { slug: "cotizar", title: { es: "Cotizar", en: "Get a quote" } }],
@@ -121,39 +131,57 @@ const BLUEPRINT: Record<string, { tagline: T; nav: { slug: string; title: T }[];
   },
 };
 
-export function buildDemoSpec(c: Company, images: DemoSpec["images"] = []): DemoSpec {
+/** Drops SEO tails listings add to names ("B3 Engineering - Professional Consultant Services"). */
+export const shortName = (name: string) => name.split(/\s+[-|–—:]\s+/)[0].trim() || name;
+
+export function buildDemoSpec(c: Company, images: DemoSpec["images"] = [], extras: DemoExtras = {}): DemoSpec {
   const sec = getSector(c.industryKey);
-  const bp = BLUEPRINT[sec.template] ?? BLUEPRINT.services;
+  const bp = BLUEPRINT[c.industryKey ?? ""] ?? BLUEPRINT[sec.template] ?? BLUEPRINT.services;
   const lang = c.language === "es" ? "es" : "en";
   const seed = parseInt(createHash("md5").update(c.name).digest("hex").slice(0, 8), 16);
-  const pal = PALETTES[seed % PALETTES.length];
+  const style = pickStyle(c.industryKey, seed);
   const where = [c.city, c.country].filter(Boolean).join(", ");
-  const items = bp.services.map((s, i) => ({ title: t(lang, s.title), text: t(lang, s.text), image: images[i + 1]?.url }));
+  const category = c.sector && !/^(other|otros)$/i.test(c.sector) ? c.sector.replace(/_/g, " ") : undefined;
+  const specific = servicesFor(category, c.industryKey, lang);
+  const items = (specific ?? bp.services.map((s) => ({ title: t(lang, s.title), text: t(lang, s.text) }))).map((s, i) => ({ ...s, image: images[i + 1]?.url }));
+  const tagline = taglineFor(c.industryKey, seed, lang, t(lang, bp.tagline));
+  const label = categoryLabel(category, lang);
+  const about = cleanAbout(extras.about, c.name) ?? undefined;
+  const people = (extras.people ?? []).filter((p) => p.name).slice(0, 4).map((p) => ({ name: p.name, title: p.title ?? undefined }));
+  const team = people.length
+    ? people.map((p) => ({ title: p.name, text: p.title ?? "" }))
+    : bp.extra.items.map((x) => ({ title: t(lang, x.title), text: t(lang, x.text) }));
   const home = {
     slug: "inicio",
     title: t(lang, { es: "Inicio", en: "Home" }),
     sections: [
-      { kind: "hero", heading: t(lang, bp.tagline), body: where ? `${c.name} · ${where}` : c.name },
+      { kind: "hero", heading: tagline, body: about ?? (label && (c.city || where) ? `${label} ${lang === "es" ? "en" : "in"} ${c.city ?? where}.` : where || undefined) },
       { kind: "cards", heading: t(lang, bp.nav[0].title), items },
+      ...(people.length ? [{ kind: "team", heading: t(lang, bp.extra.heading), items: team }] : []),
       { kind: "cta", heading: t(lang, bp.formTitle), body: c.research?.opportunities?.[0] ?? undefined },
     ],
   };
   const pages: DemoSpec["pages"] = [
     home,
     { slug: bp.nav[0].slug, title: t(lang, bp.nav[0].title), sections: [{ kind: "cards", heading: t(lang, bp.nav[0].title), items }] },
-    { slug: bp.nav[1].slug, title: t(lang, bp.nav[1].title), sections: [{ kind: bp.extra.kind, heading: t(lang, bp.extra.heading), items: bp.extra.items.map((x) => ({ title: t(lang, x.title), text: t(lang, x.text) })) }] },
+    { slug: bp.nav[1].slug, title: t(lang, bp.nav[1].title), sections: [{ kind: people.length ? "team" : bp.extra.kind, heading: t(lang, bp.extra.heading), items: team }] },
     { slug: bp.nav[2].slug, title: t(lang, bp.nav[2].title), sections: [{ kind: "form", heading: t(lang, bp.formTitle), body: t(lang, bp.formField) }, { kind: "contact" }] },
   ];
   return {
     template: sec.template,
-    brand: { name: c.name, tagline: t(lang, bp.tagline), ...pal },
+    brand: { name: shortName(c.name), tagline, primary: style.palette.primary, accent: style.palette.accent, bg: style.palette.paper, font: style.type.display },
     language: lang,
     city: where,
     pages,
     contact: { phone: c.phone ?? undefined, email: c.email ?? undefined, address: c.address ?? undefined, mapsUrl: c.mapsUrl ?? undefined },
     images,
+    style,
+    about,
+    people,
+    category: label ?? category,
+    servicesNote: t(lang, { es: "Lista orientativa: se ajusta con los servicios reales del negocio.", en: "Indicative list: adjusted to the business's real services." }),
     disclaimer: t(lang, {
-      es: `Concepto de propuesta preparado para ${c.name}. No es el sitio oficial del negocio; los textos marcados como ejemplo se reemplazan por contenido real.`,
+      es: `Concepto de propuesta preparado para ${c.name}. No es el sitio oficial del negocio; los textos de ejemplo se reemplazan por contenido real.`,
       en: `Concept proposal prepared for ${c.name}. Not the business's official website; example copy is replaced with real content.`,
     }),
   };
