@@ -123,3 +123,31 @@ describe("Sellbird sync", () => {
     expect(sup).toHaveLength(1);
   });
 });
+
+describe("outreach list", () => {
+  it("pages by company so low-score pending drafts stay reachable, and searches by name or address", async () => {
+    const { listOutreach } = await import("@/lib/outreach/list");
+    const db = await getDb();
+    const [u] = await db.insert(schema.users).values({ email: "outreach-list@example.com", passwordHash: "x", role: "owner" }).returning();
+    for (let i = 0; i < 5; i++) {
+      const { company: co } = await upsertCompany(db, u.id, { name: `List Co ${i}`, country: "Estados Unidos", email: `list${i}@example.com` });
+      await db.update(schema.companies).set({ score: 10 * (i + 1) }).where(eq(schema.companies.id, co.id));
+      for (let j = 0; j < 2; j++) {
+        await db.insert(schema.messages).values({ companyId: co.id, channel: "email", language: "en", toAddress: `list${i}@example.com`, subject: `S${i}.${j}`, body: "Hi", status: "draft", contentHash: `h${i}.${j}` });
+      }
+    }
+    const p1 = await listOutreach(db, u.id, { tab: "pending", page: 1, per: 2 });
+    expect(p1.total).toBe(5);
+    expect(p1.pages).toBe(3);
+    expect(p1.groups.map((g) => g[0].company.name)).toEqual(["List Co 4", "List Co 3"]);
+    expect(p1.groups.every((g) => g.length === 2)).toBe(true);
+    const p3 = await listOutreach(db, u.id, { tab: "pending", page: 3, per: 2 });
+    expect(p3.groups.map((g) => g[0].company.name)).toEqual(["List Co 0"]);
+    const beyond = await listOutreach(db, u.id, { tab: "pending", page: 99, per: 2 });
+    expect(beyond.page).toBe(3);
+    const byAddr = await listOutreach(db, u.id, { tab: "pending", q: "list1@" });
+    expect(byAddr.groups.map((g) => g[0].company.name)).toEqual(["List Co 1"]);
+    const sent = await listOutreach(db, u.id, { tab: "sent" });
+    expect(sent.total).toBe(0);
+  });
+});
